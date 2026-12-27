@@ -1,0 +1,128 @@
+﻿package main
+
+import (
+    "context"
+    "encoding/hex"
+    "flag"
+    "fmt"
+    "log"
+    "os"
+    "os/signal"
+    "strings"
+    "syscall"
+
+    "github.com/ucn/ucn/internal/crypto"
+    "github.com/ucn/ucn/internal/genesis"
+    "github.com/ucn/ucn/internal/logx"
+    "github.com/ucn/ucn/internal/node"
+)
+
+type multiFlag []string
+func (m *multiFlag) String() string { return strings.Join(*m, ",") }
+func (m *multiFlag) Set(v string) error { *m = append(*m, v); return nil }
+
+func main() {
+    chainID := flag.String("chain", "ucn-testnet-1", "chain id")
+    dbPath := flag.String("db", "node.db", "path to node database")
+    keyPath := flag.String("key", "node.key", "node identity key")
+    port := flag.Int("port", 4001, "listen port")
+    rpcAddr := flag.String("rpc", "127.0.0.1:8545", "RPC address")
+    advertise := flag.String("advertise", "", "public multiaddr")
+    minerKeyPath := flag.String("miner-key", "", "miner identity key (optional; defaults to -key)")
+    rewardHex := flag.String("reward", "", "reward wallet pubkey hex (required for mining)")
+    dim := flag.Int("dim", 128, "matmul dimension for built-in miner")
+    var peers multiFlag
+    flag.Var(&peers, "peer", "peer multiaddr (repeatable)")
+    flag.Parse()
+
+    logx.Info("Starting UCN node process")
+    logx.Section("UCN NODE")
+
+    kp, err := loadOrCreateKey(*keyPath)
+    if err != nil { logx.Error("key: %v", err); os.Exit(1) }
+    logx.Line("Node key: %s", *keyPath)
+    logx.Line("Chain ID: %s", *chainID)
+
+    gen, err := genesis.NetworkByChainID(*chainID)
+    if err != nil { logx.Error("chain: %v", err); os.Exit(1) }
+
+    ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+    defer stop()
+
+    n, err := node.New(ctx, node.Config{DBPath: *dbPath,
+        ChainID: *chainID,
+        ListenAddrs: []string{
+            fmt.Sprintf("/ip4/0.0.0.0/udp/%d/quic-v1", *port),
+            fmt.Sprintf("/ip4/0.0.0.0/tcp/%d", *port),
+        },
+        Identity: kp,
+        Params:   gen.Params,
+    })
+    if err != nil { logx.Error("node: %v", err); os.Exit(1) }
+
+    logx.Line("PeerID: %s", n.Host().PeerID())
+    logx.Line("RPC: http://%s", *rpcAddr)
+
+    adv := n.Host().AdvertisedAddrs(ctx, *port, *advertise)
+    if len(adv) == 0 {
+        logx.Warn("Public IP not detected; node works on local network only.")
+    } else {
+        for _, a := range adv { logx.Line("Advertised: %s", a) }
+    }
+
+    logx.Line("Chain Height: #%d | Mempool: %d", n.Height(), n.MempoolSize())
+    logx.Line("Initial Premine: 0 (Fair Launch)")
+    logx.Line("Membership: open (no whitelist, no admin key, no approval)")
+    logx.EndSection()
+
+    logx.Info("Listening addresses:")
+    for _, a := range n.Host().Addrs() { logx.Line("  %s", a.String()) }
+
+    for _, p := range peers {
+        logx.Info("Connecting to %s ...", p)
+        if err := n.Host().Connect(ctx, p); err != nil {
+            logx.Warn("connect %s: %v", p, err); continue
+        }
+        logx.Info("connected to %s", p)
+    }
+
+    go func() {
+        if err := n.StartRPC(ctx, *rpcAddr); err != nil { log.Printf("[rpc] error: %v", err) }
+    }()
+
+    // Built-in mining (only if -reward is given)
+    if *rewardHex != "" {
+        rewardBytes, err := hex.DecodeString(strings.TrimPrefix(*rewardHex, "0x"))
+        if err != nil || len(rewardBytes) == 0 {
+            logx.Error("bad -reward hex: %v", err); os.Exit(1)
+        }
+        minerKP := kp
+        if *minerKeyPath != "" && *minerKeyPath != *keyPath {
+            minerKP, err = loadOrCreateKey(*minerKeyPath)
+            if err != nil { logx.Error("miner key: %v", err); os.Exit(1) }
+        }
+        logx.Info("Built-in mining enabled (dim=%d, reward=%x...)", *dim, rewardBytes[:4])
+        n.StartMining(ctx, rewardBytes, *dim)
+        _ = minerKP
+    }
+
+    logx.Info("Application startup complete.")
+    if err := n.Start(ctx); err != nil { logx.Error("start: %v", err) }
+}
+
+func loadOrCreateKey(path string) (*crypto.MLDSAKeyPair, error) {
+    data, err := os.ReadFile(path)
+    if err != nil {
+        if os.IsNotExist(err) {
+            kp, gerr := crypto.GenerateMLDSA65KeyPair()
+            if gerr != nil { return nil, gerr }
+            seed := kp.Private.Bytes()
+            if werr := os.WriteFile(path, seed, 0o600); werr != nil { return nil, werr }
+            return kp, nil
+        }
+        return nil, err
+    }
+    priv, err := crypto.MLDSA65PrivateKeyFromSeed(data)
+    if err != nil { return nil, err }
+    return &crypto.MLDSAKeyPair{Private: priv, Public: priv.PublicKey()}, nil
+}

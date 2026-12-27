@@ -1,0 +1,260 @@
+{
+  "timestamp_local": "2026-11-30T07:05:47.726079+03:30",
+  "target_http": "http://127.0.0.1:8545",
+  "target_p2p": "127.0.0.1:4001",
+  "scope": "safe local-only, non-destructive final remaining audit",
+  "summary": {
+    "PASS": 24,
+    "WARN": 24,
+    "FAIL": 0
+  },
+  "total": 48,
+  "results": [
+    {
+      "status": "PASS",
+      "test": "health reachable and JSON",
+      "detail": "HTTP=200; JSON=True"
+    },
+    {
+      "status": "PASS",
+      "test": "health field height",
+      "detail": "881"
+    },
+    {
+      "status": "PASS",
+      "test": "health field mempool",
+      "detail": "0"
+    },
+    {
+      "status": "PASS",
+      "test": "health field difficultyBits",
+      "detail": "8"
+    },
+    {
+      "status": "PASS",
+      "test": "health field dim",
+      "detail": "128"
+    },
+    {
+      "status": "PASS",
+      "test": "health field peerID",
+      "detail": "12D3KooWJwUTX7rLtmNYetd9HsRhykwqUqACUkonD7rjrNWCh8EV"
+    },
+    {
+      "status": "PASS",
+      "test": "read-only route /peers",
+      "detail": "HTTP=200; JSON=True"
+    },
+    {
+      "status": "PASS",
+      "test": "read-only route /",
+      "detail": "HTTP=404; JSON=False"
+    },
+    {
+      "status": "WARN",
+      "test": "CORS wildcard",
+      "detail": "Access-Control-Allow-Origin='*'; assess RPC auth and browser-accessible sensitive routes"
+    },
+    {
+      "status": "WARN",
+      "test": "security header X-Content-Type-Options",
+      "detail": "not present"
+    },
+    {
+      "status": "WARN",
+      "test": "security header Content-Security-Policy",
+      "detail": "not present"
+    },
+    {
+      "status": "WARN",
+      "test": "security header Referrer-Policy",
+      "detail": "not present"
+    },
+    {
+      "status": "PASS",
+      "test": "/tx empty",
+      "detail": "HTTP=400"
+    },
+    {
+      "status": "PASS",
+      "test": "/tx invalid-json",
+      "detail": "HTTP=400"
+    },
+    {
+      "status": "PASS",
+      "test": "/tx json-null",
+      "detail": "HTTP=400"
+    },
+    {
+      "status": "PASS",
+      "test": "/tx json-array",
+      "detail": "HTTP=400"
+    },
+    {
+      "status": "PASS",
+      "test": "/tx wrong-type",
+      "detail": "HTTP=400"
+    },
+    {
+      "status": "PASS",
+      "test": "/block empty",
+      "detail": "HTTP=400"
+    },
+    {
+      "status": "PASS",
+      "test": "/block invalid-json",
+      "detail": "HTTP=400"
+    },
+    {
+      "status": "PASS",
+      "test": "/block json-null",
+      "detail": "HTTP=400"
+    },
+    {
+      "status": "PASS",
+      "test": "/block json-array",
+      "detail": "HTTP=400"
+    },
+    {
+      "status": "PASS",
+      "test": "/block wrong-type",
+      "detail": "HTTP=400"
+    },
+    {
+      "status": "WARN",
+      "test": "method policy /health POST",
+      "detail": "HTTP=200; read-only route accepted unexpected method"
+    },
+    {
+      "status": "WARN",
+      "test": "method policy /health PUT",
+      "detail": "HTTP=200; read-only route accepted unexpected method"
+    },
+    {
+      "status": "WARN",
+      "test": "method policy /health PATCH",
+      "detail": "HTTP=200; read-only route accepted unexpected method"
+    },
+    {
+      "status": "WARN",
+      "test": "method policy /health DELETE",
+      "detail": "HTTP=200; read-only route accepted unexpected method"
+    },
+    {
+      "status": "WARN",
+      "test": "method policy /peers POST",
+      "detail": "HTTP=200; read-only route accepted unexpected method"
+    },
+    {
+      "status": "WARN",
+      "test": "method policy /peers PUT",
+      "detail": "HTTP=200; read-only route accepted unexpected method"
+    },
+    {
+      "status": "WARN",
+      "test": "method policy /peers PATCH",
+      "detail": "HTTP=200; read-only route accepted unexpected method"
+    },
+    {
+      "status": "WARN",
+      "test": "method policy /peers DELETE",
+      "detail": "HTTP=200; read-only route accepted unexpected method"
+    },
+    {
+      "status": "PASS",
+      "test": "path normalization /health%2f",
+      "detail": "HTTP=404"
+    },
+    {
+      "status": "PASS",
+      "test": "path normalization /%2e%2e/health",
+      "detail": "HTTP=404"
+    },
+    {
+      "status": "WARN",
+      "test": "path normalization //health",
+      "detail": "normalized/accepted; verify router behavior"
+    },
+    {
+      "status": "WARN",
+      "test": "path normalization /health?x=%00",
+      "detail": "normalized/accepted; verify router behavior"
+    },
+    {
+      "status": "WARN",
+      "test": "path normalization /health?x=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "detail": "normalized/accepted; verify router behavior"
+    },
+    {
+      "status": "PASS",
+      "test": "body boundary 1024B",
+      "detail": "HTTP=400"
+    },
+    {
+      "status": "WARN",
+      "test": "body boundary 8192B",
+      "detail": "ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host"
+    },
+    {
+      "status": "WARN",
+      "test": "body boundary 32768B",
+      "detail": "ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host"
+    },
+    {
+      "status": "WARN",
+      "test": "body boundary 65536B",
+      "detail": "ConnectionResetError: [WinError 10054] An existing connection was forcibly closed by the remote host"
+    },
+    {
+      "status": "PASS",
+      "test": "body boundary 131072B",
+      "detail": "HTTP=400"
+    },
+    {
+      "status": "PASS",
+      "test": "concurrent health 48 requests",
+      "detail": "all succeeded; avg=11.2ms; max=26.4ms"
+    },
+    {
+      "status": "PASS",
+      "test": "P2P TCP connect/close x12",
+      "detail": "all connections opened and closed cleanly"
+    },
+    {
+      "status": "WARN",
+      "test": "mining control endpoint /mine/stop",
+      "detail": "NOT RE-TESTED: prior unexpected HTTP 200 responses; source review required before further probing"
+    },
+    {
+      "status": "WARN",
+      "test": "multi-node P2P synchronization",
+      "detail": "NOT TESTED: requires at least two independently running UCN nodes"
+    },
+    {
+      "status": "WARN",
+      "test": "transaction signature/nonce/balance invariants",
+      "detail": "NOT TESTED: requires protocol-specific valid fixtures and isolated test wallet"
+    },
+    {
+      "status": "WARN",
+      "test": "consensus fork/reorg and Byzantine behavior",
+      "detail": "NOT TESTED: requires multi-validator test environment"
+    },
+    {
+      "status": "WARN",
+      "test": "cryptographic implementation and key handling",
+      "detail": "NOT TESTED: requires source and crypto test vectors"
+    },
+    {
+      "status": "WARN",
+      "test": "economic contract and collateral logic",
+      "detail": "NOT TESTED: planned after security test phase"
+    }
+  ],
+  "limitations": [
+    "This script is not a penetration-test certification.",
+    "No valid transaction or block was submitted.",
+    "No mining control endpoint was invoked.",
+    "Consensus, cryptography, wallet custody and multi-node sync need source/config-specific tests."
+  ]
+}

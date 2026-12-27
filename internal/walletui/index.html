@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>UCN Wallet</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  :root {
+    --bg: #0B0E14; --surface: #151A23; --surface-hover: #1E2532;
+    --primary: #3B82F6; --primary-hover: #2563EB; --success: #10B981;
+    --danger: #EF4444; --text: #F3F4F6; --text-muted: #9CA3AF;
+    --border: #2D3748; --radius: 16px;
+  }
+  * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); height: 100vh; display: flex; overflow: hidden; }
+  
+  /* Sidebar */
+  .sidebar { width: 260px; background: var(--surface); border-left: 1px solid var(--border); display: flex; flex-direction: column; padding: 24px 16px; transition: transform 0.3s; }
+  .sidebar.hidden { transform: translateX(100%); display: none; }
+  .logo { font-size: 20px; font-weight: 700; display: flex; align-items: center; gap: 12px; margin-bottom: 32px; padding: 0 8px; }
+  .logo-icon { width: 36px; height: 36px; background: var(--primary); border-radius: 10px; display: flex; align-items: center; justify-content: center; color: white; font-weight: bold; }
+  .nav-item { padding: 12px 16px; border-radius: 12px; margin-bottom: 8px; cursor: pointer; color: var(--text-muted); display: flex; align-items: center; gap: 12px; font-weight: 500; transition: 0.2s; }
+  .nav-item:hover { background: var(--surface-hover); color: var(--text); }
+  .nav-item.active { background: var(--primary); color: white; }
+  
+  /* Main Content */
+  .main { flex: 1; padding: 40px; overflow-y: auto; display: flex; flex-direction: column; }
+  .page { display: none; width: 100%; max-width: 800px; margin: 0 auto; animation: fadeIn 0.3s ease; }
+  .page.active { display: block; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  
+  h1 { font-size: 28px; font-weight: 600; margin-bottom: 24px; }
+  h2 { font-size: 20px; font-weight: 600; margin-bottom: 16px; color: var(--text); }
+  
+  /* Entry Page */
+  .entry-page { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; text-align: center; }
+  .entry-page h1 { font-size: 36px; margin-bottom: 12px; }
+  .entry-page p { color: var(--text-muted); font-size: 16px; margin-bottom: 48px; }
+  .entry-options { display: flex; gap: 24px; }
+  .entry-card { width: 240px; padding: 40px 20px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; transition: 0.2s; }
+  .entry-card:hover { border-color: var(--primary); transform: translateY(-4px); box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+  .entry-card .icon { font-size: 40px; margin-bottom: 16px; }
+  .entry-card h2 { font-size: 18px; margin: 0; }
+  
+  /* Forms & Inputs */
+  .input-group { margin-bottom: 20px; }
+  label { display: block; margin-bottom: 8px; font-size: 14px; color: var(--text-muted); }
+  input, textarea { width: 100%; padding: 14px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; color: var(--text); font-size: 15px; outline: none; transition: 0.2s; font-family: inherit; }
+  input:focus, textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2); }
+  button { width: 100%; padding: 14px; border-radius: 12px; border: none; font-size: 16px; font-weight: 600; cursor: pointer; background: var(--primary); color: white; transition: 0.2s; }
+  button:hover { background: var(--primary-hover); }
+  button.danger { background: var(--danger); }
+  button.secondary { background: transparent; border: 1px solid var(--border); color: var(--text); }
+  button.secondary:hover { background: var(--surface-hover); }
+  
+  /* Cards */
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; margin-bottom: 24px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  
+  /* Balance */
+  .balance-card { background: linear-gradient(135deg, rgba(59,130,246,0.1), rgba(16,185,129,0.1)); border: 1px solid var(--primary); }
+  .balance-amount { font-size: 48px; font-weight: 700; margin: 12px 0; }
+  .balance-unit { font-size: 18px; color: var(--text-muted); }
+  .address-box { background: var(--bg); padding: 12px; border-radius: 8px; font-family: monospace; font-size: 12px; word-break: break-all; color: var(--text-muted); margin-top: 16px; }
+  
+  /* Mnemonic */
+  .mnemonic-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
+  .word-box { background: var(--bg); padding: 12px; border-radius: 8px; text-align: center; font-family: monospace; font-size: 14px; border: 1px solid var(--border); }
+  .alert-danger { background: rgba(239, 68, 68, 0.1); border: 1px solid var(--danger); color: var(--danger); padding: 16px; border-radius: 12px; margin-bottom: 24px; font-weight: 500; }
+  .alert-success { background: rgba(16, 185, 129, 0.1); border: 1px solid var(--success); color: var(--success); padding: 16px; border-radius: 12px; margin-bottom: 24px; font-weight: 500; display: none; }
+  
+  /* Table */
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 16px; text-align: right; border-bottom: 1px solid var(--border); }
+  th { color: var(--text-muted); font-weight: 500; font-size: 14px; }
+  
+  .hidden { display: none !important; }
+  @media (max-width: 760px) {
+    body { height: auto; min-height: 100vh; overflow: auto; flex-direction: column; }
+    .sidebar { width: 100%; min-height: auto; border-left: 0; border-bottom: 1px solid var(--border); }
+    .main { padding: 20px 14px; }
+    .grid-2 { grid-template-columns: 1fr; gap: 12px; }
+    .entry-options { width: 100%; flex-direction: column; gap: 12px; }
+    .entry-card { width: 100%; }
+    .mnemonic-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .balance-amount { font-size: clamp(28px, 9vw, 48px); overflow-wrap: anywhere; }
+    th, td { padding: 10px 6px; font-size: 13px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- SIDEBAR (Hidden initially) -->
+<div class="sidebar hidden" id="sidebar">
+  <div class="logo"><div class="logo-icon">U</div> UCN Wallet</div>
+  <div class="nav-item active" onclick="nav('page-dashboard', this)"><span>📊</span> داشبورد</div>
+  <div class="nav-item" onclick="nav('page-send', this)"><span>✈️</span> ارسال</div>
+  <div class="nav-item" onclick="nav('page-receive', this)"><span>📥</span> دریافت</div>
+  <div class="nav-item" onclick="nav('page-mining', this)"><span>⛏️</span> ماینینگ</div>
+  <div style="flex:1"></div>
+  <button class="secondary" onclick="lockWallet()">قفل کردن</button>
+</div>
+
+<!-- MAIN CONTENT -->
+<div class="main">
+
+  <!-- ENTRY SCREEN -->
+  <div class="page active entry-page" id="page-entry">
+    <h1>به UCN Wallet خوش آمدید</h1>
+    <p>برای شروع، یکی از گزینه‌های زیر را انتخاب کنید</p>
+    <div class="entry-options">
+      <div class="entry-card" onclick="showPage('page-create')">
+        <div class="icon">✨</div>
+        <h2>ساخت ولت جدید</h2>
+      </div>
+      <div class="entry-card" onclick="showPage('page-restore')">
+        <div class="icon">🔄</div>
+        <h2>بازیابی ولت</h2>
+      </div>
+    </div>
+  </div>
+
+  <!-- CREATE WALLET -->
+  <div class="page" id="page-create">
+    <h1>ساخت ولت جدید</h1>
+    <div class="card">
+      <div class="input-group">
+        <label>رمز عبور (حداقل ۸ کاراکتر)</label>
+        <input id="c-pass" type="password" placeholder="رمز عبور خود را وارد کنید">
+      </div>
+      <button onclick="doCreate()" id="c-btn">ساخت ولت</button>
+      <div id="c-error" class="alert-danger hidden" style="margin-top:16px;"></div>
+    </div>
+
+    <div id="mnemonic-section" class="hidden">
+      <div class="card">
+        <h2>کلمات بازیابی شما</h2>
+        <p style="color:var(--text-muted); margin-bottom:16px;">این ۲۴ کلمه را در جای امنی ذخیره کنید. اگر آن‌ها را گم کنید، دسترسی به ولت خود را از دست خواهید داد.</p>
+        <div class="mnemonic-grid" id="mnemonic-words"></div>
+        <div class="alert-danger">
+          ⚠️ هرگز این کلمات را با کسی به اشتراک نگذارید. هیچ‌کس نباید آن‌ها را ببیند.
+        </div>
+        <button onclick="finishCreate()">ذخیره کردم، ورود به داشبورد</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RESTORE WALLET -->
+  <div class="page" id="page-restore">
+    <h1>بازیابی ولت</h1>
+    <div class="card">
+      <div class="input-group">
+        <label>۲۴ کلمه بازیابی</label>
+        <textarea id="r-mnemonic" rows="3" placeholder="کلمات را با فاصله وارد کنید..."></textarea>
+      </div>
+      <div class="input-group">
+        <label>رمز عبور جدید</label>
+        <input id="r-pass" type="password" placeholder="رمز عبور جدید">
+      </div>
+      <button onclick="doRestore()" id="r-btn">بازیابی ولت</button>
+      <div id="r-error" class="alert-danger hidden" style="margin-top:16px;"></div>
+    </div>
+  </div>
+
+  <!-- DASHBOARD -->
+  <div class="page" id="page-dashboard">
+    <h1>داشبورد</h1>
+    <div class="grid-2">
+      <div class="card balance-card">
+        <div style="color:var(--text-muted); font-size:14px;">موجودی کل</div>
+        <div class="balance-amount" id="w-balance">0</div>
+        <div class="balance-unit">UCN</div>
+        <div class="address-box" id="w-address">آدرس شما</div>
+      </div>
+      <div class="card">
+        <h2>وضعیت شبکه</h2>
+        <div style="display:flex; justify-content:space-between; margin-bottom:12px;"><span style="color:var(--text-muted)">ارتفاع بلاک:</span> <strong id="n-height">-</strong></div>
+        <div style="display:flex; justify-content:space-between; margin-bottom:12px;"><span style="color:var(--text-muted)">وضعیت ماین:</span> <strong id="n-mining">-</strong></div>
+        <div style="display:flex; justify-content:space-between;"><span style="color:var(--text-muted)">همتا (PeerID):</span> <span id="n-peer" style="font-family:monospace; font-size:12px;">-</span></div>
+      </div>
+    </div>
+    <h2 style="margin-top:32px;">تاریخچه تراکنش‌ها</h2>
+    <div class="card">
+      <table>
+        <thead><tr><th>وضعیت</th><th>مقدار</th><th>هش</th></tr></thead>
+        <tbody id="tx-history"><tr><td colspan="3" style="text-align:center; color:var(--text-muted);">تراکنشی یافت نشد.</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- SEND -->
+  <div class="page" id="page-send">
+    <h1>ارسال UCN</h1>
+    <div class="card">
+      <div class="input-group"><label>آدرس گیرنده (Hex)</label><input id="s-to" placeholder="0x..."></div>
+      <div class="input-group"><label>مقدار (UCN)</label><input id="s-amount" type="number" placeholder="0.00"></div>
+      <div class="input-group"><label>کارمزد (UCN)</label><input id="s-fee" type="number" value="0"></div>
+      <div class="input-group"><label>شماره تراکنش (Nonce)</label><input id="s-nonce" type="number" value="1"></div>
+      <button onclick="doSend()" id="s-btn">ارسال تراکنش</button>
+      <div id="s-error" class="alert-danger hidden" style="margin-top:16px;"></div>
+      <div id="s-success" class="alert-success">تراکنش با موفقیت به شبکه ارسال شد!</div>
+    </div>
+  </div>
+
+  <!-- RECEIVE -->
+  <div class="page" id="page-receive">
+    <h1>دریافت UCN</h1>
+    <div class="card" style="text-align:center;">
+      <p style="color:var(--text-muted); margin-bottom:16px;">آدرس خود را برای دریافت کوین با دیگران به اشتراک بگذارید.</p>
+      <div class="address-box" id="r-address" style="font-size:16px; margin-bottom:24px; padding:24px;"></div>
+      <button onclick="copyAddr()">کپی آدرس</button>
+    </div>
+  </div>
+
+  <!-- MINING -->
+  <div class="page" id="page-mining">
+    <h1>ماینینگ (استخراج)</h1>
+    <div class="card">
+      <p style="color:var(--text-muted); margin-bottom:16px;">با شروع ماینینگ، نود شما شروع به حل مسائل ریاضی (MatMul) برای تأمین امنیت شبکه و دریافت پاداش می‌کند.</p>
+      <button onclick="startMine()" style="background:var(--success); margin-bottom:12px;">شروع ماینینگ</button>
+      <button onclick="stopMine()" class="danger">توقف ماینینگ</button>
+      <div id="m-error" class="alert-danger hidden" style="margin-top:16px;"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  let wallet = {};
+
+  function showPage(id) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+  }
+
+  function nav(id, el) {
+    showPage(id);
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    if(el) el.classList.add('active');
+    if(id === 'page-dashboard') loadDashboard();
+    if(id === 'page-receive') document.getElementById('r-address').innerText = wallet.address || '';
+  }
+
+  function lockWallet() {
+    wallet = {};
+    document.getElementById('sidebar').classList.add('hidden');
+    showPage('page-entry');
+  }
+
+  async function post(url, data) {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    const raw = await r.text();
+    let result;
+    try { result = JSON.parse(raw); } catch (_) { result = { message: raw }; }
+    if (!r.ok) return { error: result.error || result.message || `خطای سرور (${r.status})` };
+    return result;
+  }
+
+  function parseUnits(value) {
+    const v = String(value ?? '').trim();
+    if (!/^\d+(\.\d{0,18})?$/.test(v)) throw new Error('مقدار باید عدد مثبت با حداکثر ۱۸ رقم اعشار باشد');
+    const parts = v.split('.');
+    return (parts[0] + (parts[1] || '').padEnd(18, '0')).replace(/^0+(?=\d)/, '');
+  }
+
+  function formatUnits(value) {
+    const raw = String(value || '0').replace(/^0+(?=\d)/, '');
+    const padded = raw.padStart(19, '0');
+    const whole = padded.slice(0, -18);
+    const fraction = padded.slice(-18).replace(/0+$/, '');
+    return fraction ? `${whole}.${fraction}` : whole;
+  }
+
+  async function doCreate() {
+    const pass = document.getElementById('c-pass').value;
+    if(pass.length < 8) return showErr('c-error', 'رمز عبور باید حداقل ۸ کاراکتر باشد');
+    
+    document.getElementById('c-btn').innerText = 'در حال ساخت...';
+    const j = await post('/wallet/create', { pass, file: 'wallet.dat' });
+    document.getElementById('c-btn').innerText = 'ساخت ولت';
+
+    if (j.error) return showErr('c-error', j.error);
+
+    wallet = j;
+    document.getElementById('mnemonic-section').classList.remove('hidden');
+    document.getElementById('mnemonic-words').innerHTML = j.mnemonic.split(' ').map((w, i) => 
+      `<div class="word-box"><span style="color:var(--text-muted); font-size:10px;">${i+1}</span><br>${w}</div>`
+    ).join('');
+  }
+
+  function finishCreate() {
+    document.getElementById('sidebar').classList.remove('hidden');
+    nav('page-dashboard', document.querySelectorAll('.nav-item')[0]);
+  }
+
+  async function doRestore() {
+    const mn = document.getElementById('r-mnemonic').value.trim();
+    const pass = document.getElementById('r-pass').value;
+    if(!mn || !pass) return showErr('r-error', 'لطفا همه فیلدها را پر کنید');
+
+    document.getElementById('r-btn').innerText = 'در حال بازیابی...';
+    const j = await post('/wallet/restore', { pass, mnemonic: mn, file: 'wallet.dat' });
+    document.getElementById('r-btn').innerText = 'بازیابی ولت';
+
+    if (j.error) return showErr('r-error', j.error);
+
+    wallet = j;
+    document.getElementById('sidebar').classList.remove('hidden');
+    nav('page-dashboard', document.querySelectorAll('.nav-item')[0]);
+  }
+
+  async function loadDashboard() {
+    if (wallet.address) {
+      document.getElementById('w-address').innerText = wallet.address;
+      const bal = await (await fetch('/wallet/balance')).json();
+      if (!bal.error) { document.getElementById('w-balance').innerText = formatUnits(bal.balance); document.getElementById('s-nonce').value = Number(bal.nonce || 0) + 1; }
+      const history = await (await fetch('/wallet/transactions')).json();
+      const tbody = document.getElementById('tx-history');
+      tbody.replaceChildren();
+      const items = history.transactions || [];
+      if (!items.length) {
+        const tr = document.createElement('tr'); const td = document.createElement('td');
+        td.colSpan = 3; td.style.textAlign = 'center'; td.style.color = 'var(--text-muted)'; td.textContent = 'تراکنش تأییدشده‌ای یافت نشد.';
+        tr.appendChild(td); tbody.appendChild(tr);
+      } else {
+        items.slice().reverse().forEach(tx => {
+          const tr = document.createElement('tr');
+          [tx.direction, formatUnits(tx.amount), tx.hash.slice(0, 14) + '…'].forEach(value => { const td = document.createElement('td'); td.textContent = value; tr.appendChild(td); });
+          tbody.appendChild(tr);
+        });
+      }
+    }
+    const health = await (await fetch('/health')).json();
+    document.getElementById('n-height').innerText = health.height;
+    document.getElementById('n-peer').innerText = health.peerID ? health.peerID.substring(0,10)+'...' : '-';
+    
+    const mine = await (await fetch('/mine/status')).json();
+    document.getElementById('n-mining').innerText = mine.running ? 'فعال ✅' : 'غیرفعال ⏸️';
+  }
+
+  async function doSend() {
+    let amount, fee;
+    try {
+      amount = parseUnits(document.getElementById('s-amount').value);
+      fee = parseUnits(document.getElementById('s-fee').value || '0');
+    } catch (e) { return showErr('s-error', e.message); }
+    const data = {
+      to: document.getElementById('s-to').value.trim(), amount, fee,
+      nonce: Number(document.getElementById('s-nonce').value)
+    };
+    if (!Number.isSafeInteger(data.nonce) || data.nonce < 1) return showErr('s-error', 'شماره تراکنش معتبر نیست');
+    const j = await post('/wallet/send', data);
+    if (j.error) {
+      document.getElementById('s-success').style.display = 'none';
+      showErr('s-error', j.error);
+    } else {
+      document.getElementById('s-error').classList.add('hidden');
+      document.getElementById('s-success').style.display = 'block';
+      document.getElementById('s-to').value = ''; document.getElementById('s-amount').value = ''; document.getElementById('s-nonce').value = data.nonce + 1;
+    }
+  }
+
+  async function startMine() {
+    if (!wallet.pubkey) return alert('ابتدا ولت را بسازید');
+    const j = await post('/mine/start', { address: wallet.pubkey, dim: 64 });
+    if (j.error) showErr('m-error', j.error);
+    else loadDashboard();
+  }
+
+  async function stopMine() {
+    await post('/mine/stop', {});
+    loadDashboard();
+  }
+
+  async function copyAddr() {
+    try {
+      if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(wallet.address);
+      else {
+        const field = document.createElement('textarea'); field.value = wallet.address;
+        document.body.appendChild(field); field.select(); document.execCommand('copy'); field.remove();
+      }
+      alert('آدرس در کلیپ‌بورد کپی شد');
+    } catch (_) { alert('کپی خودکار ممکن نشد؛ آدرس را دستی انتخاب کنید'); }
+  }
+
+  function showErr(id, msg) {
+    const el = document.getElementById(id);
+    el.innerText = msg;
+    el.classList.remove('hidden');
+  }
+</script>
+</body>
+</html>

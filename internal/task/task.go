@@ -1,0 +1,111 @@
+package task
+
+import (
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/ucn/ucn/internal/crypto"
+)
+
+type TaskType uint8
+
+const (
+	TaskTypeMatMul TaskType = iota + 1
+	TaskTypeAIInference
+	TaskTypeFineTune
+)
+
+type Status uint8
+
+const (
+	StatusPending Status = iota
+	StatusAssigned
+	StatusCompleted
+	StatusVerified
+	StatusRejected
+	StatusExpired
+)
+
+var (
+	ErrTaskNotPending = errors.New("task is not pending")
+	ErrTaskExpired    = errors.New("task expired")
+)
+
+type Task struct {
+	ID         [32]byte
+	Type       TaskType
+	Creator    []byte
+	Nonce      []byte
+	Commitment [32]byte
+	PayloadRef string
+	MetaHash   [32]byte
+	ModelRef   string
+	InputRef   string
+	OutputRef  string
+	CreatedAt  int64
+	Deadline   int64
+	Status     Status
+	Worker     []byte
+	ResultHash [32]byte
+	ResultRef  string
+	Proof      []byte
+}
+
+func NewTask(t TaskType, creator, nonce, payload, meta []byte, payloadRef, modelRef, inputRef string, deadline time.Duration) (*Task, error) {
+	if err := crypto.ValidateCommitmentNonce(nonce); err != nil {
+		return nil, err
+	}
+	commitment, err := crypto.TaskCommitment(nonce, payload, meta)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().Unix()
+	metaHash := crypto.Blake3_256(meta)
+	h := crypto.SHA3_256(append(commitment[:], append(append(creator, crypto.Uint64ToBytes(uint64(now))...), []byte(payloadRef)...)...))
+	return &Task{
+		ID: h, Type: t, Creator: creator, Nonce: nonce, Commitment: commitment,
+		PayloadRef: payloadRef, MetaHash: metaHash, ModelRef: modelRef, InputRef: inputRef,
+		CreatedAt: now, Deadline: now + int64(deadline.Seconds()), Status: StatusPending,
+	}, nil
+}
+
+func (t *Task) Assign(worker []byte) error {
+	if t.Status != StatusPending {
+		return ErrTaskNotPending
+	}
+	if time.Now().Unix() > t.Deadline {
+		t.Status = StatusExpired
+		return ErrTaskExpired
+	}
+	t.Worker = worker
+	t.Status = StatusAssigned
+	return nil
+}
+
+func (t *Task) Complete(resultHash [32]byte, resultRef string, proof []byte) error {
+	if t.Status != StatusAssigned {
+		return fmt.Errorf("task status %d, want assigned", t.Status)
+	}
+	t.ResultHash = resultHash
+	t.ResultRef = resultRef
+	t.Proof = proof
+	t.Status = StatusCompleted
+	return nil
+}
+
+func (t *Task) Verify() error {
+	if t.Status != StatusCompleted {
+		return fmt.Errorf("task status %d, want completed", t.Status)
+	}
+	t.Status = StatusVerified
+	return nil
+}
+
+func (t *Task) Reject() error {
+	if t.Status != StatusCompleted && t.Status != StatusAssigned {
+		return fmt.Errorf("cannot reject task in status %d", t.Status)
+	}
+	t.Status = StatusRejected
+	return nil
+}

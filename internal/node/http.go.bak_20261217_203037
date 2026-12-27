@@ -1,0 +1,106 @@
+﻿package node
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+
+	"github.com/ucn/ucn/internal/consensus"
+	"github.com/ucn/ucn/internal/ledger"
+)
+
+func corsMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		if r.Method == "OPTIONS" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (n *Node) StartRPC(ctx context.Context, addr string) error {
+	mux := http.NewServeMux()
+	n.serveMine(mux)
+	n.serveWallet(mux)
+	n.serveUI(mux)
+
+	mux.HandleFunc("/tx", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method", http.StatusMethodNotAllowed)
+			return
+		}
+		var tx ledger.Transaction
+		if err := json.NewDecoder(r.Body).Decode(&tx); err != nil {
+			http.Error(w, "bad json", http.StatusBadRequest)
+			return
+		}
+		if err := n.SubmitTransaction(ctx, &tx); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(200)
+		fmt.Fprintln(w, "ok")
+	})
+
+	mux.HandleFunc("/block", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method", http.StatusMethodNotAllowed)
+			return
+		}
+		var b consensus.Block
+		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+			http.Error(w, "bad json", http.StatusBadRequest)
+			return
+		}
+		if err := n.SubmitBlock(ctx, &b); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(200)
+		fmt.Fprintln(w, "block accepted")
+	})
+
+	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{
+			"height":         n.Height(),
+			"mempool":        n.MempoolSize(),
+			"dim":            n.Dim(),
+			"difficultyBits": n.cfg.Params.DifficultyBits,
+			"peerID":         n.Host().PeerID().String(),
+		})
+	})
+
+	mux.HandleFunc("/peers", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		var peers []string
+		for _, p := range n.Host().H.Network().Peers() {
+			peers = append(peers, p.String())
+		}
+		json.NewEncoder(w).Encode(map[string]any{"peers": peers})
+	})
+
+	
+    mux.HandleFunc("/checkpoints/latest", func(w http.ResponseWriter, r *http.Request) {
+        cp, err := n.cpStore.Latest()
+        if err != nil {
+            http.Error(w, "no checkpoint yet", 404)
+            return
+        }
+        w.Header().Set("Content-Type", "application/json")
+        json.NewEncoder(w).Encode(cp)
+    })
+srv := &http.Server{Addr: addr, Handler: corsMiddleware(mux)}
+	go func() { <-ctx.Done(); srv.Shutdown(context.Background()) }()
+	log.Printf("[rpc] listening on %s", addr)
+	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		return err
+	}
+	return nil
+}

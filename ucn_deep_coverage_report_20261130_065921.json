@@ -1,0 +1,615 @@
+{
+  "audit": "UCN expanded read-only coverage audit",
+  "utc": "2026-11-30T03:29:21.892654+00:00",
+  "rpc": "http://127.0.0.1:8545",
+  "p2p": "127.0.0.1:4001",
+  "summary": {
+    "PASS": 91,
+    "WARN": 9,
+    "FAIL": 0
+  },
+  "total": 100,
+  "results": [
+    {
+      "test": "health variant /health",
+      "status": "PASS",
+      "detail": "HTTP=200, json_object=True",
+      "elapsed_ms": 212.99
+    },
+    {
+      "test": "health field sanity height",
+      "status": "PASS",
+      "detail": "value=881",
+      "elapsed_ms": 0
+    },
+    {
+      "test": "health field sanity mempool",
+      "status": "PASS",
+      "detail": "value=0",
+      "elapsed_ms": 0
+    },
+    {
+      "test": "health field sanity dim",
+      "status": "PASS",
+      "detail": "value=128",
+      "elapsed_ms": 0
+    },
+    {
+      "test": "health field sanity difficultyBits",
+      "status": "PASS",
+      "detail": "value=8",
+      "elapsed_ms": 0
+    },
+    {
+      "test": "health field sanity peerID",
+      "status": "PASS",
+      "detail": "value=12D3KooWJwUTX7rLtmNYetd9HsRhykwqUqACUkonD7rjrNWCh8EV",
+      "elapsed_ms": 0
+    },
+    {
+      "test": "health variant /health?audit=1",
+      "status": "PASS",
+      "detail": "HTTP=200, json_object=True",
+      "elapsed_ms": 1.4
+    },
+    {
+      "test": "health variant //health",
+      "status": "PASS",
+      "detail": "HTTP=200, json_object=True",
+      "elapsed_ms": 2.5
+    },
+    {
+      "test": "health variant /health/",
+      "status": "WARN",
+      "detail": "HTTP=404, json_object=False",
+      "elapsed_ms": 1.33
+    },
+    {
+      "test": "endpoint response /peers",
+      "status": "PASS",
+      "detail": "HTTP=200; b'{\"peers\":null}\\n'",
+      "elapsed_ms": 1.29
+    },
+    {
+      "test": "endpoint response /mine/status",
+      "status": "PASS",
+      "detail": "HTTP=200; b'{\"height\":881,\"running\":false}\\n'",
+      "elapsed_ms": 45.37
+    },
+    {
+      "test": "endpoint response /wallet/address",
+      "status": "PASS",
+      "detail": "HTTP=200; b'{\"address\":\"1dbe9cfecd691ebe217a9283473b15bd05888923a336652462614ad3615f83fd\"}\\n'",
+      "elapsed_ms": 60.49
+    },
+    {
+      "test": "endpoint response /wallet/transactions",
+      "status": "PASS",
+      "detail": "HTTP=200; b'{\"transactions\":[]}\\n'",
+      "elapsed_ms": 69.16
+    },
+    {
+      "test": "endpoint response /wallet/balance",
+      "status": "PASS",
+      "detail": "HTTP=200; b'{\"balance\":\"9691\",\"nonce\":\"0\"}\\n'",
+      "elapsed_ms": 266.84
+    },
+    {
+      "test": "endpoint response /wallet/proof",
+      "status": "PASS",
+      "detail": "HTTP=200; b'{\"proof\":\"4451b76a54efca5f14171d09c91bea643fa19ed50beb822ab82213bddef37fcbd7645525c2bc114c6051a80b61f38cc9d63faa395aa85e'",
+      "elapsed_ms": 142.28
+    },
+    {
+      "test": "endpoint response /ui/wallet.html",
+      "status": "PASS",
+      "detail": "HTTP=404; b'404 page not found\\n'",
+      "elapsed_ms": 1.69
+    },
+    {
+      "test": "endpoint response /",
+      "status": "PASS",
+      "detail": "HTTP=404; b'404 page not found\\n'",
+      "elapsed_ms": 1.4
+    },
+    {
+      "test": "method gate /tx GET",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.37
+    },
+    {
+      "test": "method gate /tx PUT",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.35
+    },
+    {
+      "test": "method gate /tx DELETE",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.38
+    },
+    {
+      "test": "method gate /tx PATCH",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 17.83
+    },
+    {
+      "test": "method gate /block GET",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.47
+    },
+    {
+      "test": "method gate /block PUT",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.37
+    },
+    {
+      "test": "method gate /block DELETE",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.3
+    },
+    {
+      "test": "method gate /block PATCH",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.22
+    },
+    {
+      "test": "method gate /wallet/create GET",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 10.77
+    },
+    {
+      "test": "method gate /wallet/create PUT",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.4
+    },
+    {
+      "test": "method gate /wallet/create DELETE",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.21
+    },
+    {
+      "test": "method gate /wallet/create PATCH",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.25
+    },
+    {
+      "test": "method gate /wallet/restore GET",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.28
+    },
+    {
+      "test": "method gate /wallet/restore PUT",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.3
+    },
+    {
+      "test": "method gate /wallet/restore DELETE",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 26.01
+    },
+    {
+      "test": "method gate /wallet/restore PATCH",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.42
+    },
+    {
+      "test": "method gate /wallet/load GET",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.25
+    },
+    {
+      "test": "method gate /wallet/load PUT",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 14.9
+    },
+    {
+      "test": "method gate /wallet/load DELETE",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.44
+    },
+    {
+      "test": "method gate /wallet/load PATCH",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.37
+    },
+    {
+      "test": "method gate /wallet/send GET",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.25
+    },
+    {
+      "test": "method gate /wallet/send PUT",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.3
+    },
+    {
+      "test": "method gate /wallet/send DELETE",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.34
+    },
+    {
+      "test": "method gate /wallet/send PATCH",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.24
+    },
+    {
+      "test": "method gate /mine/start GET",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.38
+    },
+    {
+      "test": "method gate /mine/start PUT",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.3
+    },
+    {
+      "test": "method gate /mine/start DELETE",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.28
+    },
+    {
+      "test": "method gate /mine/start PATCH",
+      "status": "PASS",
+      "detail": "HTTP=405",
+      "elapsed_ms": 1.23
+    },
+    {
+      "test": "method gate /mine/stop GET",
+      "status": "WARN",
+      "detail": "HTTP=200",
+      "elapsed_ms": 49.79
+    },
+    {
+      "test": "method gate /mine/stop PUT",
+      "status": "WARN",
+      "detail": "HTTP=200",
+      "elapsed_ms": 1.39
+    },
+    {
+      "test": "method gate /mine/stop DELETE",
+      "status": "WARN",
+      "detail": "HTTP=200",
+      "elapsed_ms": 1.3
+    },
+    {
+      "test": "method gate /mine/stop PATCH",
+      "status": "WARN",
+      "detail": "HTTP=200",
+      "elapsed_ms": 1.27
+    },
+    {
+      "test": "input rejection /tx empty body",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'bad json\\n'",
+      "elapsed_ms": 1.39
+    },
+    {
+      "test": "input rejection /tx truncated",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'bad json\\n'",
+      "elapsed_ms": 1.34
+    },
+    {
+      "test": "input rejection /tx array",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'bad json\\n'",
+      "elapsed_ms": 1.33
+    },
+    {
+      "test": "input rejection /tx null",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'invalid tx: wrong chain id: got \"\"\\n'",
+      "elapsed_ms": 17.83
+    },
+    {
+      "test": "input rejection /tx bool",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'bad json\\n'",
+      "elapsed_ms": 1.46
+    },
+    {
+      "test": "input rejection /tx number",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'bad json\\n'",
+      "elapsed_ms": 1.46
+    },
+    {
+      "test": "input rejection /tx string",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'bad json\\n'",
+      "elapsed_ms": 1.81
+    },
+    {
+      "test": "input rejection /tx unexpected object",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'invalid tx: wrong chain id: got \"\"\\n'",
+      "elapsed_ms": 1.46
+    },
+    {
+      "test": "input rejection /tx nested",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'invalid tx: wrong chain id: got \"\"\\n'",
+      "elapsed_ms": 1.39
+    },
+    {
+      "test": "input rejection /tx escaped null",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'bad json\\n'",
+      "elapsed_ms": 30.56
+    },
+    {
+      "test": "input rejection /tx unicode",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'invalid tx: wrong chain id: got \"\"\\n'",
+      "elapsed_ms": 48.89
+    },
+    {
+      "test": "input rejection /tx duplicate key",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'invalid tx: wrong chain id: got \"\"\\n'",
+      "elapsed_ms": 1.56
+    },
+    {
+      "test": "input rejection /block empty body",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'bad json\\n'",
+      "elapsed_ms": 1.4
+    },
+    {
+      "test": "input rejection /block truncated",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'bad json\\n'",
+      "elapsed_ms": 1.44
+    },
+    {
+      "test": "input rejection /block array",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'bad json\\n'",
+      "elapsed_ms": 1.44
+    },
+    {
+      "test": "input rejection /block null",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'height 0, expected 882\\n'",
+      "elapsed_ms": 1.44
+    },
+    {
+      "test": "input rejection /block bool",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'bad json\\n'",
+      "elapsed_ms": 1.42
+    },
+    {
+      "test": "input rejection /block number",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'bad json\\n'",
+      "elapsed_ms": 1.3
+    },
+    {
+      "test": "input rejection /block string",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'bad json\\n'",
+      "elapsed_ms": 1.34
+    },
+    {
+      "test": "input rejection /block unexpected object",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'height 0, expected 882\\n'",
+      "elapsed_ms": 1.44
+    },
+    {
+      "test": "input rejection /block nested",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'height 0, expected 882\\n'",
+      "elapsed_ms": 1.34
+    },
+    {
+      "test": "input rejection /block escaped null",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'bad json\\n'",
+      "elapsed_ms": 1.31
+    },
+    {
+      "test": "input rejection /block unicode",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'height 0, expected 882\\n'",
+      "elapsed_ms": 1.38
+    },
+    {
+      "test": "input rejection /block duplicate key",
+      "status": "PASS",
+      "detail": "HTTP=400; body=b'height 0, expected 882\\n'",
+      "elapsed_ms": 1.44
+    },
+    {
+      "test": "CORS origin behavior https://audit.invalid",
+      "status": "WARN",
+      "detail": "HTTP=200; ACAO='*'",
+      "elapsed_ms": 1.38
+    },
+    {
+      "test": "CORS origin behavior null",
+      "status": "WARN",
+      "detail": "HTTP=200; ACAO='*'",
+      "elapsed_ms": 20.07
+    },
+    {
+      "test": "CORS origin behavior http://localhost:3000",
+      "status": "WARN",
+      "detail": "HTTP=200; ACAO='*'",
+      "elapsed_ms": 1.49
+    },
+    {
+      "test": "CORS origin behavior https://example.com",
+      "status": "WARN",
+      "detail": "HTTP=200; ACAO='*'",
+      "elapsed_ms": 1.35
+    },
+    {
+      "test": "CORS preflight /health",
+      "status": "PASS",
+      "detail": "HTTP=200; headers={'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Origin': '*', 'Date': 'Mon, 30 Nov 2026 03:29:21 GMT', 'Content-Length': '0', 'Connection': 'close'}",
+      "elapsed_ms": 1.32
+    },
+    {
+      "test": "CORS preflight /peers",
+      "status": "PASS",
+      "detail": "HTTP=200; headers={'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Origin': '*', 'Date': 'Mon, 30 Nov 2026 03:29:21 GMT', 'Content-Length': '0', 'Connection': 'close'}",
+      "elapsed_ms": 1.22
+    },
+    {
+      "test": "CORS preflight /tx",
+      "status": "PASS",
+      "detail": "HTTP=200; headers={'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Origin': '*', 'Date': 'Mon, 30 Nov 2026 03:29:21 GMT', 'Content-Length': '0', 'Connection': 'close'}",
+      "elapsed_ms": 1.32
+    },
+    {
+      "test": "CORS preflight /wallet/send",
+      "status": "PASS",
+      "detail": "HTTP=200; headers={'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Origin': '*', 'Date': 'Mon, 30 Nov 2026 03:29:21 GMT', 'Content-Length': '0', 'Connection': 'close'}",
+      "elapsed_ms": 1.19
+    },
+    {
+      "test": "path/query behavior /not-found",
+      "status": "PASS",
+      "detail": "HTTP=404; body=b'404 page not found\\n'",
+      "elapsed_ms": 1.3
+    },
+    {
+      "test": "path/query behavior /health/",
+      "status": "PASS",
+      "detail": "HTTP=404; body=b'404 page not found\\n'",
+      "elapsed_ms": 1.51
+    },
+    {
+      "test": "path/query behavior //health",
+      "status": "PASS",
+      "detail": "HTTP=200; body=b'{\"difficultyBits\":8,\"dim\":128,\"height\":881,\"mempool\":0,\"peerID\":\"12D3KooWJwUTX7r'",
+      "elapsed_ms": 6.76
+    },
+    {
+      "test": "path/query behavior /%2e%2e/health",
+      "status": "PASS",
+      "detail": "HTTP=404; body=b'404 page not found\\n'",
+      "elapsed_ms": 1.63
+    },
+    {
+      "test": "path/query behavior /health?x=1",
+      "status": "PASS",
+      "detail": "HTTP=200; body=b'{\"difficultyBits\":8,\"dim\":128,\"height\":881,\"mempool\":0,\"peerID\":\"12D3KooWJwUTX7r'",
+      "elapsed_ms": 1.44
+    },
+    {
+      "test": "path/query behavior /health#frag",
+      "status": "PASS",
+      "detail": "HTTP=200; body=b'{\"difficultyBits\":8,\"dim\":128,\"height\":881,\"mempool\":0,\"peerID\":\"12D3KooWJwUTX7r'",
+      "elapsed_ms": 1.38
+    },
+    {
+      "test": "path/query behavior /wallet",
+      "status": "PASS",
+      "detail": "HTTP=404; body=b'404 page not found\\n'",
+      "elapsed_ms": 1.25
+    },
+    {
+      "test": "path/query behavior /wallet/no-such-route",
+      "status": "PASS",
+      "detail": "HTTP=404; body=b'404 page not found\\n'",
+      "elapsed_ms": 1.29
+    },
+    {
+      "test": "path/query behavior /mine/no-such-route",
+      "status": "PASS",
+      "detail": "HTTP=404; body=b'404 page not found\\n'",
+      "elapsed_ms": 1.22
+    },
+    {
+      "test": "path/query behavior /tx/",
+      "status": "PASS",
+      "detail": "HTTP=404; body=b'404 page not found\\n'",
+      "elapsed_ms": 1.36
+    },
+    {
+      "test": "bounded invalid payload 256 bytes",
+      "status": "PASS",
+      "detail": "HTTP=400; response=b'bad json\\n'",
+      "elapsed_ms": 16.33
+    },
+    {
+      "test": "bounded invalid payload 1024 bytes",
+      "status": "PASS",
+      "detail": "HTTP=400; response=b'bad json\\n'",
+      "elapsed_ms": 7.61
+    },
+    {
+      "test": "bounded invalid payload 4096 bytes",
+      "status": "PASS",
+      "detail": "HTTP=400; response=b'bad json\\n'",
+      "elapsed_ms": 1.41
+    },
+    {
+      "test": "bounded invalid payload 8192 bytes",
+      "status": "PASS",
+      "detail": "HTTP=400; response=b'bad json\\n'",
+      "elapsed_ms": 27.14
+    },
+    {
+      "test": "bounded invalid payload 16384 bytes",
+      "status": "PASS",
+      "detail": "HTTP=400; response=b'bad json\\n'",
+      "elapsed_ms": 1.6
+    },
+    {
+      "test": "bounded invalid payload 32768 bytes",
+      "status": "PASS",
+      "detail": "HTTP=400; response=b'bad json\\n'",
+      "elapsed_ms": 1.44
+    },
+    {
+      "test": "bounded invalid payload 65536 bytes",
+      "status": "PASS",
+      "detail": "HTTP=400; response=b'bad json\\n'",
+      "elapsed_ms": 1.78
+    },
+    {
+      "test": "bounded parallel health burst 64 requests",
+      "status": "PASS",
+      "detail": "64/64 HTTP 200; elapsed=0.066s; max latency=0.012s",
+      "elapsed_ms": 66.21
+    },
+    {
+      "test": "P2P TCP connect",
+      "status": "PASS",
+      "detail": "TCP connection established (protocol handshake not tested)",
+      "elapsed_ms": 0.49
+    }
+  ],
+  "scope_note": "Non-destructive probes only. No wallet creation, wallet load, mining start/stop, transaction submission, or block submission. Consensus internals and P2P protocol handshake remain NOT TESTED."
+}

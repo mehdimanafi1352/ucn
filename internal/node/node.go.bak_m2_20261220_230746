@@ -1,0 +1,493 @@
+﻿package node
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"math/big"
+	"sync"
+
+	"github.com/dgraph-io/badger/v4"
+	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/ucn/ucn/internal/checkpoint"
+	"github.com/ucn/ucn/internal/consensus"
+	"github.com/ucn/ucn/internal/crypto"
+	"github.com/ucn/ucn/internal/genesis"
+	"github.com/ucn/ucn/internal/ledger"
+	"github.com/ucn/ucn/internal/p2p"
+	"github.com/ucn/ucn/internal/state"
+	"github.com/ucn/ucn/internal/taskpool"
+)
+
+type Config struct {
+	ChainID      string
+	ListenAddrs  []string
+	Identity     *crypto.MLDSAKeyPair
+	Params       consensus.Params
+	DBPath       string
+	IdentityPath string // path to Ed25519 identity file // ← جدید
+}
+
+type Node struct {
+	cfg     Config
+	host    *p2p.Host
+	ledger  *ledger.Ledger
+	pool    *taskpool.Pool
+	db      *badger.DB
+	store   *state.Store
+	cpStore *checkpoint.Store
+
+	mempool      []*ledger.Transaction
+	mu           sync.Mutex
+	blocks       []*consensus.Block
+	height       uint64
+	prev         [32]byte
+	currentDim   int
+	futureBlocks map[uint64]*consensus.Block
+
+	// Fork tree (M1): all blocks indexed by hash for fork handling.
+	forkBlocks map[[32]byte]*consensus.Block
+	children   map[[32]byte][][32]byte
+	byHeight   map[uint64][][32]byte
+	totalDiff  map[[32]byte]uint64
+	head       [32]byte
+}
+
+func New(ctx context.Context, cfg Config) (*Node, error) {
+	if cfg.Params.DifficultyBits == 0 {
+		return nil, fmt.Errorf("invalid proof-of-work difficulty: %d bits", cfg.Params.DifficultyBits)
+	}
+	if cfg.Params.HalvingInterval == 0 || cfg.Params.MaxTasksPerBlk <= 0 || cfg.Params.BlockTimeSec <= 0 {
+		return nil, fmt.Errorf("invalid consensus parameters")
+	}
+	host, err := p2p.NewHost(ctx, p2p.HostConfig{ListenAddrs: cfg.ListenAddrs, Identity: cfg.Identity, IdentityPath: cfg.IdentityPath})
+	if err != nil {
+		return nil, err
+	}
+
+	dbPath := cfg.DBPath
+	if dbPath == "" {
+		dbPath = "node.db"
+	}
+	if err := sanitizeBadgerDir(dbPath); err != nil {
+		log.Printf("[recovery] sanitize warning: %v", err)
+	}
+	db, err := badger.Open(badger.DefaultOptions(dbPath).WithLogger(nil).WithSyncWrites(true))
+	if err != nil {
+		if qerr := quarantineBadgerDir(dbPath); qerr != nil {
+			return nil, fmt.Errorf("open state db: %w (quarantine failed: %v)", err, qerr)
+		}
+		db, err = badger.Open(badger.DefaultOptions(dbPath).WithLogger(nil).WithSyncWrites(true))
+		if err != nil {
+			return nil, fmt.Errorf("open state db after quarantine: %w", err)
+		}
+	}
+	store := state.NewStore(db)
+	cpStore := checkpoint.NewStore(db)
+
+	l := ledger.New(cfg.ChainID, db)
+	_ = l.RegisterToken(ledger.TokenMeta{
+		ID: ledger.NativeTokenID, Symbol: "UCN", Name: "UCN", Decimals: 18, Supply: ledger.MaxSupply.String(),
+	})
+
+	n := &Node{
+		cfg:          cfg,
+		host:         host,
+		ledger:       l,
+		pool:         taskpool.New(),
+		db:           db,
+		store:        store,
+		cpStore:      cpStore,
+		currentDim:   cfg.Params.MatrixDimBase,
+		futureBlocks: make(map[uint64]*consensus.Block),
+		forkBlocks:   make(map[[32]byte]*consensus.Block),
+		children:     make(map[[32]byte][][32]byte),
+		byHeight:     make(map[uint64][][32]byte),
+		totalDiff:    make(map[[32]byte]uint64),
+	}
+	host.Register(p2p.MsgTx, n.onTx)
+	host.Register(p2p.MsgBlock, n.onBlock)
+	host.Register(p2p.MsgGetBlk, n.onGetBlk)
+	host.Register(p2p.MsgBlkResp, n.onBlkResp)
+
+	gen, err := genesis.NetworkByChainID(cfg.ChainID)
+	if err != nil {
+		return nil, err
+	}
+	genBlock := genesis.BuildGenesis(gen)
+	if err := genesis.ValidateGenesis(gen, genBlock); err != nil {
+		return nil, fmt.Errorf("genesis validation failed: %w", err)
+	}
+
+	// ─── Load blocks from disk ───
+	if _, err := n.store.GetBlock(0); err != nil {
+		_ = n.store.PutBlock(genBlock)
+	}
+
+	var lastHeight uint64 = 0
+	for h := uint64(0); h < 100000; h++ {
+		if _, err := n.store.GetBlock(h); err != nil {
+			break
+		}
+		lastHeight = h
+	}
+
+	startH := uint64(0)
+	if lastHeight > 1000 {
+		startH = lastHeight - 1000
+	}
+	for h := startH; h <= lastHeight; h++ {
+		b, err := n.store.GetBlock(h)
+		if err != nil {
+			continue
+		}
+		n.blocks = append(n.blocks, b)
+	}
+
+	if lastHeight > 0 {
+		lastBlock, _ := n.store.GetBlock(lastHeight)
+		n.height = lastHeight
+		n.prev = lastBlock.Hash
+		n.currentDim = lastBlock.Dim
+		log.Printf("[chain] loaded %d blocks from disk, height=%d", len(n.blocks), n.height)
+	} else {
+		n.blocks = []*consensus.Block{genBlock}
+		n.height = 0
+		n.prev = genBlock.Hash
+		n.currentDim = genBlock.Dim
+		log.Printf("[chain] starting from genesis (height=0)")
+	}
+
+	log.Printf("[chain] genesis hash=%s chain=%s (validated)", genesis.HashHex(genBlock), cfg.ChainID)
+	return n, nil
+}
+
+func (n *Node) Start(ctx context.Context) error {
+	<-ctx.Done()
+	if n.db != nil {
+		n.db.Close()
+	}
+	return n.host.Close()
+}
+
+func (n *Node) Host() *p2p.Host        { return n.host }
+func (n *Node) Ledger() *ledger.Ledger { return n.ledger }
+
+func (n *Node) Height() uint64 {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.height
+}
+func (n *Node) MempoolSize() int {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return len(n.mempool)
+}
+func (n *Node) Prev() [32]byte {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.prev
+}
+func (n *Node) Dim() int {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.currentDim
+}
+
+func (n *Node) paramsForHeight(height uint64) consensus.Params {
+	n.mu.Lock()
+	recent := append([]*consensus.Block(nil), n.blocks...)
+	n.mu.Unlock()
+	p := n.cfg.Params
+	p.DifficultyBits = consensus.NextDifficultyBits(p, height, recent)
+	return p
+}
+
+func (n *Node) SubmitTransaction(ctx context.Context, tx *ledger.Transaction) error {
+	if err := ledger.ValidateTransaction(tx, n.cfg.ChainID); err != nil {
+		return fmt.Errorf("invalid tx: %w", err)
+	}
+	n.mu.Lock()
+	if !n.hasMempoolTxLocked(ledger.TxHash(tx)) {
+		n.mempool = append(n.mempool, tx)
+	}
+	n.mu.Unlock()
+	log.Printf("[mempool] accepted tx from %x nonce=%d amount=%s", tx.From[:4], tx.Nonce, tx.Amount.String())
+	env, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgTx, tx)
+	if err != nil {
+		return err
+	}
+	n.host.Broadcast(ctx, env)
+	return nil
+}
+
+func (n *Node) SubmitBlock(ctx context.Context, b *consensus.Block) error {
+	n.mu.Lock()
+	expectedH := n.height + 1
+	expectedPrev := n.prev
+	n.mu.Unlock()
+	if b.Height != expectedH {
+		return fmt.Errorf("height %d, expected %d", b.Height, expectedH)
+	}
+	if b.PrevHash != expectedPrev {
+		return fmt.Errorf("prevhash mismatch")
+	}
+	if err := consensus.ValidateBlock(n.paramsForHeight(expectedH), b, expectedPrev, expectedH, b.Producer, n.cfg.ChainID); err != nil {
+		return err
+	}
+	if err := n.applyBlock(b); err != nil {
+		return err
+	}
+	env, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgBlock, b)
+	if err != nil {
+		return err
+	}
+	n.host.Broadcast(ctx, env)
+	return nil
+}
+
+func (n *Node) applyBlock(b *consensus.Block) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if b.Height != n.height+1 || b.PrevHash != n.prev {
+		return fmt.Errorf("stale block")
+	}
+	reward := new(big.Int).SetUint64(b.Reward)
+	if err := n.ledger.ApplyBlock(b.Hash, b.Transactions, b.RewardAddress, reward); err != nil {
+		return fmt.Errorf("apply ledger state: %w", err)
+	}
+	n.blocks = append(n.blocks, b)
+	const maxBlocksInMemory = 1000
+	if len(n.blocks) > maxBlocksInMemory {
+		n.blocks = n.blocks[len(n.blocks)-maxBlocksInMemory:]
+	}
+	n.height = b.Height
+	n.prev = b.Hash
+	n.currentDim = b.Dim
+	included := make(map[[32]byte]bool, len(b.Transactions))
+	for _, tx := range b.Transactions {
+		included[ledger.TxHash(tx)] = true
+	}
+	kept := n.mempool[:0]
+	for _, tx := range n.mempool {
+		if !included[ledger.TxHash(tx)] {
+			kept = append(kept, tx)
+		}
+	}
+	n.mempool = kept
+	if err := n.store.PutBlock(b); err != nil {
+		log.Printf("[state] failed to save block %d: %v", b.Height, err)
+	}
+	if checkpoint.IsCheckpointHeight(b.Height) {
+		prev := [32]byte{}
+		if last, err := n.cpStore.Latest(); err == nil {
+			prev = last.Hash()
+		}
+		cp := checkpoint.FromBlock(b, n.cfg.ChainID, prev)
+		if err := n.cpStore.Put(cp); err != nil {
+			log.Printf("[checkpoint] failed to store at height %d: %v", b.Height, err)
+		} else {
+			cpHash := cp.Hash()
+			log.Printf("[checkpoint] created height=%d hash=%x", cp.Height, cpHash[:8])
+		}
+	}
+	log.Printf("[chain] applied block height=%d dim=%d reward=%d tasks=%d txs=%d", b.Height, b.Dim, b.Reward, len(b.Tasks), len(b.Transactions))
+	return nil
+}
+
+func (n *Node) hasMempoolTxLocked(hash [32]byte) bool {
+	for _, tx := range n.mempool {
+		if ledger.TxHash(tx) == hash {
+			return true
+		}
+	}
+	return false
+}
+
+func (n *Node) MempoolTransactions() []*ledger.Transaction {
+	n.mu.Lock()
+	pool := append([]*ledger.Transaction(nil), n.mempool...)
+	n.mu.Unlock()
+	nonces := make(map[[32]byte]uint64)
+	balances := make(map[string]*big.Int)
+	accepted := make([]*ledger.Transaction, 0, len(pool))
+	balance := func(addr [32]byte, token ledger.TokenID) *big.Int {
+		key := fmt.Sprintf("%x:%s", addr, token.String())
+		if v, ok := balances[key]; ok {
+			return v
+		}
+		v, err := n.ledger.GetBalance(addr, token)
+		if err != nil || v == nil {
+			v = big.NewInt(0)
+		}
+		balances[key] = v
+		return v
+	}
+	for _, tx := range pool {
+		if tx == nil || ledger.ValidateTransaction(tx, n.cfg.ChainID) != nil {
+			continue
+		}
+		nonce, ok := nonces[tx.From]
+		if !ok {
+			nonce, _ = n.ledger.GetNonce(tx.From)
+		}
+		if tx.Nonce != nonce+1 {
+			continue
+		}
+		from := balance(tx.From, tx.TokenID)
+		total := new(big.Int).Add(tx.Amount, tx.Fee)
+		if from.Cmp(total) < 0 {
+			continue
+		}
+		to := balance(tx.To, tx.TokenID)
+		balances[fmt.Sprintf("%x:%s", tx.From, tx.TokenID.String())] = new(big.Int).Sub(from, total)
+		balances[fmt.Sprintf("%x:%s", tx.To, tx.TokenID.String())] = new(big.Int).Add(to, tx.Amount)
+		nonces[tx.From] = tx.Nonce
+		accepted = append(accepted, tx)
+	}
+	return accepted
+}
+
+func (n *Node) onTx(ctx context.Context, from peer.ID, env *p2p.Envelope) {
+	_ = ctx
+	var tx ledger.Transaction
+	if err := json.Unmarshal(env.Payload, &tx); err != nil {
+		log.Printf("[p2p] bad tx: %v", err)
+		return
+	}
+	if err := ledger.ValidateTransaction(&tx, n.cfg.ChainID); err != nil {
+		log.Printf("[p2p] rejected tx: %v", err)
+		return
+	}
+	n.mu.Lock()
+	if !n.hasMempoolTxLocked(ledger.TxHash(&tx)) {
+		n.mempool = append(n.mempool, &tx)
+	}
+	n.mu.Unlock()
+	log.Printf("[p2p] accepted tx from %s nonce=%d", from.ShortString(), tx.Nonce)
+}
+
+func (n *Node) onBlock(ctx context.Context, from peer.ID, env *p2p.Envelope) {
+	_ = ctx
+	var b consensus.Block
+	if err := json.Unmarshal(env.Payload, &b); err != nil {
+		log.Printf("[p2p] bad block: %v", err)
+		return
+	}
+	n.mu.Lock()
+	expectedH := n.height + 1
+	expectedPrev := n.prev
+	currentHeight := n.height
+	n.mu.Unlock()
+
+	if b.Height <= currentHeight {
+		return
+	}
+
+	if b.Height > expectedH {
+		n.mu.Lock()
+		n.futureBlocks[b.Height] = &b
+		n.mu.Unlock()
+		return
+	}
+
+	if err := consensus.ValidateBlock(n.paramsForHeight(expectedH), &b, expectedPrev, expectedH, b.Producer, n.cfg.ChainID); err != nil {
+		log.Printf("[p2p] block rejected from %s: %v — requesting sync", from.ShortString(), err)
+		go n.requestSync(ctx, from, n.height+1)
+		return
+	}
+	_ = n.applyBlock(&b)
+
+	n.mu.Lock()
+	for h := n.height + 1; ; h++ {
+		if fb, ok := n.futureBlocks[h]; ok {
+			if err := consensus.ValidateBlock(n.paramsForHeight(h), fb, n.prev, h, fb.Producer, n.cfg.ChainID); err == nil {
+				_ = n.applyBlock(fb)
+				delete(n.futureBlocks, h)
+			} else {
+				break
+			}
+		} else {
+			break
+		}
+	}
+	n.mu.Unlock()
+}
+
+func (n *Node) requestSync(ctx context.Context, from peer.ID, fromHeight uint64) {
+	req := map[string]uint64{"from": fromHeight}
+	env, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgGetBlk, req)
+	if err != nil {
+		return
+	}
+	_ = n.host.SendTo(ctx, from, env)
+}
+
+func (n *Node) onGetBlk(ctx context.Context, from peer.ID, env *p2p.Envelope) {
+	var req map[string]uint64
+	if err := json.Unmarshal(env.Payload, &req); err != nil {
+		return
+	}
+	fromH := req["from"]
+	n.mu.Lock()
+	currentHeight := n.height
+	n.mu.Unlock()
+	if fromH > currentHeight {
+		return
+	}
+	for h := fromH; h <= currentHeight; h++ {
+		b, err := n.store.GetBlock(h)
+		if err == nil {
+			env2, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgBlkResp, b)
+			if err != nil {
+				continue
+			}
+			_ = n.host.SendTo(ctx, from, env2)
+		}
+	}
+}
+
+func (n *Node) onBlkResp(ctx context.Context, from peer.ID, env *p2p.Envelope) {
+	var b consensus.Block
+	if err := json.Unmarshal(env.Payload, &b); err != nil {
+		return
+	}
+	n.mu.Lock()
+	expectedH := n.height + 1
+	expectedPrev := n.prev
+	n.mu.Unlock()
+	if b.Height != expectedH || b.PrevHash != expectedPrev {
+		return
+	}
+	if err := consensus.ValidateBlock(n.paramsForHeight(expectedH), &b, expectedPrev, expectedH, b.Producer, n.cfg.ChainID); err != nil {
+		return
+	}
+	_ = n.applyBlock(&b)
+}
+
+// addToForkTree inserts a block into the in-memory fork tree.
+func (n *Node) addToForkTree(b *consensus.Block) {
+	if b == nil {
+		return
+	}
+	if _, exists := n.forkBlocks[b.Hash]; exists {
+		return
+	}
+	n.forkBlocks[b.Hash] = b
+	n.children[b.PrevHash] = append(n.children[b.PrevHash], b.Hash)
+	n.byHeight[b.Height] = append(n.byHeight[b.Height], b.Hash)
+	weight := blockWeight(b)
+	n.totalDiff[b.Hash] = n.totalDiff[b.PrevHash] + weight
+}
+
+// blockWeight returns the chain weight of a block.
+func blockWeight(b *consensus.Block) uint64 {
+	if b == nil {
+		return 0
+	}
+	if b.DifficultyBits >= 63 {
+		return 1 << 62
+	}
+	return uint64(1) << b.DifficultyBits
+}

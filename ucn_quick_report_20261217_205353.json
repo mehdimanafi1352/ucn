@@ -1,0 +1,97 @@
+{
+  "audit": "UCN immediate bounded checks",
+  "utc": "2026-12-17T17:23:53.552125+00:00",
+  "rpc": "http://127.0.0.1:8545",
+  "p2p": "127.0.0.1:4001",
+  "summary": {
+    "PASS": 14,
+    "WARN": 0,
+    "FAIL": 0
+  },
+  "results": [
+    {
+      "test": "/health availability",
+      "status": "PASS",
+      "detail": "HTTP=200; body=b'{\"difficultyBits\":8,\"dim\":128,\"height\":0,\"mempool\":0,\"peerID\":\"12D3KooWR7FVLPUhGBegWXNHUq8eYBSpZu5hBnTrXLBUPaJ9GLrz\"}\\n'",
+      "elapsed_ms": 40.27
+    },
+    {
+      "test": "/peers availability",
+      "status": "PASS",
+      "detail": "HTTP=200; body=b'{\"peers\":null}\\n'",
+      "elapsed_ms": 3.71
+    },
+    {
+      "test": "/tx method guard",
+      "status": "PASS",
+      "detail": "GET -> HTTP=405",
+      "elapsed_ms": 1.73
+    },
+    {
+      "test": "/block method guard",
+      "status": "PASS",
+      "detail": "GET -> HTTP=405",
+      "elapsed_ms": 3.43
+    },
+    {
+      "test": "/wallet/create method guard",
+      "status": "PASS",
+      "detail": "GET -> HTTP=405",
+      "elapsed_ms": 1.4
+    },
+    {
+      "test": "/wallet/restore method guard",
+      "status": "PASS",
+      "detail": "GET -> HTTP=405",
+      "elapsed_ms": 1.31
+    },
+    {
+      "test": "/wallet/load method guard",
+      "status": "PASS",
+      "detail": "GET -> HTTP=405",
+      "elapsed_ms": 1.42
+    },
+    {
+      "test": "/wallet/send method guard",
+      "status": "PASS",
+      "detail": "GET -> HTTP=405",
+      "elapsed_ms": 2.4
+    },
+    {
+      "test": "/tx malformed JSON",
+      "status": "PASS",
+      "detail": "POST invalid JSON -> HTTP=400; b'bad json\\n'",
+      "elapsed_ms": 1.8
+    },
+    {
+      "test": "/block malformed JSON",
+      "status": "PASS",
+      "detail": "POST invalid JSON -> HTTP=400; b'bad json\\n'",
+      "elapsed_ms": 2.33
+    },
+    {
+      "test": "CORS header review",
+      "status": "PASS",
+      "detail": "Access-Control-Allow-Origin=None",
+      "elapsed_ms": 1.32
+    },
+    {
+      "test": "unknown route handling",
+      "status": "PASS",
+      "detail": "HTTP=404",
+      "elapsed_ms": 1.1
+    },
+    {
+      "test": "bounded HTTP burst (24 requests/8 workers)",
+      "status": "PASS",
+      "detail": "elapsed=0.03s; non-200=0; codes=['200']",
+      "elapsed_ms": 33.51
+    },
+    {
+      "test": "P2P TCP port reachable",
+      "status": "PASS",
+      "detail": "127.0.0.1:4001",
+      "elapsed_ms": 0.45
+    }
+  ]
+}
