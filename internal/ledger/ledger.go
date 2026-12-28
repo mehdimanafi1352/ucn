@@ -345,7 +345,7 @@ func (l *Ledger) ApplyBlock(blockHash [32]byte, txs []*Transaction, rewardPub []
 			if err := ValidateTransaction(tx, l.chainID); err != nil {
 				return err
 			}
-			if err := applyTransactionTxn(txn, tx); err != nil {
+			if err := applyTransactionTxnWithFee(txn, tx, rewardPub); err != nil {
 				return err
 			}
 		}
@@ -452,6 +452,24 @@ func applyTransactionTxnWithFee(txn *badger.Txn, tx *Transaction, feeRecipient [
 	}
 	if err := txn.Set(balanceKey(tx.To, tx.TokenID), new(big.Int).Add(toBal, tx.Amount).Bytes()); err != nil {
 		return err
+	}
+	if feeRecipient != nil && tx.Fee.Sign() > 0 {
+		feeAddr := AddressFromPubKey(feeRecipient)
+		feeBal := new(big.Int)
+		if item, err := txn.Get(balanceKey(feeAddr, tx.TokenID)); err == nil {
+			if err := item.Value(func(v []byte) error { feeBal.SetBytes(v); return nil }); err != nil {
+				return err
+			}
+		} else if !errors.Is(err, badger.ErrKeyNotFound) {
+			return err
+		}
+		feeBal.Add(feeBal, tx.Fee)
+		if err := txn.Set(balanceKey(feeAddr, tx.TokenID), feeBal.Bytes()); err != nil {
+			return err
+		}
+		if err := txn.Set(pubkeyKey(feeAddr), feeRecipient); err != nil {
+			return err
+		}
 	}
 	return txn.Set(nonceKey(tx.From), crypto.Uint64ToBytes(tx.Nonce))
 }
