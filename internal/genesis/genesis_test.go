@@ -102,3 +102,9 @@ func TestGenesisIdentityBindsConsensusParameters(t *testing.T) {
 		})
 	}
 }
+
+func TestDefaultTestnetParamsMatchGenesis(t *testing.T) {
+	if consensus.DefaultTestnetParams != Testnet.Params {
+		t.Fatal("default testnet consensus parameters drifted from the registered genesis")
+	}
+}
