@@ -242,6 +242,7 @@ func (n *Node) paramsForHeight(height uint64) consensus.Params {
 	n.mu.Unlock()
 	p := n.cfg.Params
 	p.DifficultyBits = consensus.NextDifficultyBits(p, height, recent)
+	p.MedianTimePast = consensus.MedianTimePast(recent)
 	return p
 }
 
