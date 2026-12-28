@@ -68,7 +68,7 @@ func NewHost(ctx context.Context, cfg HostConfig) (*Host, error) {
 		inboundSem: make(chan struct{}, MaxConcurrentInboundStreams),
 		handlers:   make(map[MsgType]Handler),
 	}
-	h.SetStreamHandler("/ucn/1.0.0", host.onStream)
+	h.SetStreamHandler("/ucn/2.0.0", host.onStream)
 	return host, nil
 }
 
@@ -116,7 +116,7 @@ func (h *Host) sendTo(ctx context.Context, p peer.ID, data []byte) error {
 	if len(data) == 0 || len(data) > MaxP2PMessageBytes {
 		return fmt.Errorf("p2p message size %d exceeds limit %d", len(data), MaxP2PMessageBytes)
 	}
-	s, err := h.H.NewStream(ctx, p, "/ucn/1.0.0")
+	s, err := h.H.NewStream(ctx, p, "/ucn/2.0.0")
 	if err != nil {
 		return err
 	}
