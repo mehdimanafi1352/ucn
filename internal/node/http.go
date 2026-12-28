@@ -182,6 +182,8 @@ func (n *Node) StartRPC(ctx context.Context, addr string) error {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(cp)
 	})
+	n.rpcWG.Add(1)
+	defer n.rpcWG.Done()
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           securityHeaders(corsMiddleware(mux)),
