@@ -530,14 +530,25 @@ func merkleRoot(tasks []*task.Task) [32]byte {
 	return merkleRootHashes(level)
 }
 
+func transactionLeafHash(tx *ledger.Transaction) [32]byte {
+	if tx == nil {
+		return crypto.SHA3_256([]byte("UCN/tx-leaf/v2/nil"))
+	}
+	txHash := ledger.TxHash(tx)
+	buf := make([]byte, 0, len("UCN/tx-leaf/v2")+32+len(tx.PubKey)+len(tx.Signature)+16)
+	buf = append(buf, []byte("UCN/tx-leaf/v2")...)
+	buf = append(buf, txHash[:]...)
+	buf = append(buf, crypto.Uint64ToBytes(uint64(len(tx.PubKey)))...)
+	buf = append(buf, tx.PubKey...)
+	buf = append(buf, crypto.Uint64ToBytes(uint64(len(tx.Signature)))...)
+	buf = append(buf, tx.Signature...)
+	return crypto.SHA3_256(buf)
+}
+
 func transactionRoot(txs []*ledger.Transaction) [32]byte {
 	hashes := make([][32]byte, 0, len(txs))
 	for _, tx := range txs {
-		if tx == nil {
-			hashes = append(hashes, [32]byte{})
-			continue
-		}
-		hashes = append(hashes, ledger.TxHash(tx))
+		hashes = append(hashes, transactionLeafHash(tx))
 	}
 	// Preserve transaction order: execution order is consensus-critical.
 	return merkleRootHashes(hashes)
