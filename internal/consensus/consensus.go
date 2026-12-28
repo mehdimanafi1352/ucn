@@ -88,6 +88,7 @@ var (
 	ErrInvalidTimestamp  = errors.New("consensus: invalid block timestamp")
 	ErrFutureTimestamp   = errors.New("consensus: block timestamp too far in the future")
 	ErrBlockTooLarge     = errors.New("consensus: block exceeds maximum encoded size")
+	ErrExpiredTaskInBlock = errors.New("consensus: block includes a task after its deadline")
 	ErrInvalidTransaction = errors.New("consensus: invalid transaction")
 )
 
@@ -405,6 +406,9 @@ func ValidateBlock(p Params, b *Block, expectedPrev [32]byte, expectedHeight uin
 		}
 	}
 	for _, t := range b.Tasks {
+		if t.Deadline > 0 && b.Timestamp >= t.Deadline {
+			return fmt.Errorf("%w: task %x deadline=%d block_time=%d", ErrExpiredTaskInBlock, t.ID[:4], t.Deadline, b.Timestamp)
+		}
 		if err := verify.VerifyTask(t); err != nil {
 			return fmt.Errorf("task %x: %w", t.ID[:4], err)
 		}
