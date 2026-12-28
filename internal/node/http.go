@@ -18,6 +18,16 @@ var allowedOrigins = map[string]bool{
 	"http://127.0.0.1:3000": true,
 }
 
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		next.ServeHTTP(w, r)
+	})
+}
+
 func corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
@@ -88,17 +98,29 @@ func (n *Node) StartRPC(ctx context.Context, addr string) error {
 		fmt.Fprintln(w, "block accepted")
 	})
 
-	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+	healthHandler := func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method", http.StatusMethodNotAllowed)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{
 			"height":         n.Height(),
 			"mempool":        n.MempoolSize(),
 			"dim":            n.Dim(),
-			"difficultyBits": n.cfg.Params.DifficultyBits,
+			"difficultyBits": n.paramsForHeight(n.Height() + 1).DifficultyBits,
 			"peerID":         n.Host().PeerID().String(),
 			"chain_id":       n.cfg.ChainID,
 			"peers":          len(n.Host().H.Network().Peers()),
 		})
+	}
+	mux.HandleFunc("/health", healthHandler)
+	mux.HandleFunc("/health/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/health/" {
+			http.NotFound(w, r)
+			return
+		}
+		healthHandler(w, r)
 	})
 
 	mux.HandleFunc("/peers", func(w http.ResponseWriter, r *http.Request) {
@@ -119,7 +141,7 @@ func (n *Node) StartRPC(ctx context.Context, addr string) error {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(cp)
 	})
-	srv := &http.Server{Addr: addr, Handler: corsMiddleware(mux)}
+	srv := &http.Server{Addr: addr, Handler: securityHeaders(corsMiddleware(mux))}
 	go func() { <-ctx.Done(); srv.Shutdown(context.Background()) }()
 	log.Printf("[rpc] listening on %s", addr)
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
