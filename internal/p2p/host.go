@@ -19,7 +19,10 @@ import (
 	"github.com/ucn/ucn/internal/crypto"
 )
 
-const MaxP2PMessageBytes = 8 << 20
+const (
+	MaxP2PMessageBytes = 8 << 20
+	MaxConcurrentInboundStreams = 8
+)
 
 type Handler func(ctx context.Context, from peer.ID, env *Envelope)
 
@@ -34,6 +37,7 @@ type Host struct {
 	Identity     *crypto.MLDSAKeyPair
 	IdentityPath string // path to Ed25519 identity file (optional)
 	rl           *rateLimiter
+	inboundSem   chan struct{}
 	handlers     map[MsgType]Handler
 	mu           sync.RWMutex
 }
@@ -60,8 +64,9 @@ func NewHost(ctx context.Context, cfg HostConfig) (*Host, error) {
 	host := &Host{
 		H:        h,
 		Identity: cfg.Identity,
-		rl:       newRateLimiter(64, 16),
-		handlers: make(map[MsgType]Handler),
+		rl:         newRateLimiter(64, 16),
+		inboundSem: make(chan struct{}, MaxConcurrentInboundStreams),
+		handlers:   make(map[MsgType]Handler),
 	}
 	h.SetStreamHandler("/ucn/1.0.0", host.onStream)
 	return host, nil
@@ -128,6 +133,12 @@ func (h *Host) sendTo(ctx context.Context, p peer.ID, data []byte) error {
 
 func (h *Host) onStream(s network.Stream) {
 	defer s.Close()
+	select {
+	case h.inboundSem <- struct{}{}:
+		defer func() { <-h.inboundSem }()
+	default:
+		return
+	}
 	_ = s.SetDeadline(time.Now().Add(15 * time.Second))
 	remote := s.Conn().RemotePeer()
 	if !h.rl.allow(remote.String()) {
