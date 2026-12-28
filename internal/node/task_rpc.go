@@ -43,6 +43,11 @@ func (n *Node) handleTaskSubmit(w http.ResponseWriter, r *http.Request) {
 		DeadlineSec int64  `json:"deadline_sec"`
 	}
 	if err := decodeJSONBody(w, r, &req, 4<<20); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			http.Error(w, "task request exceeds the 4 MiB transport limit", http.StatusRequestEntityTooLarge)
+			return
+		}
 		http.Error(w, "bad json", http.StatusBadRequest)
 		return
 	}
