@@ -7,19 +7,70 @@ import (
 	"github.com/ucn/ucn/internal/task"
 )
 
-var ErrEmpty = errors.New("taskpool: empty")
+var (
+	ErrEmpty     = errors.New("taskpool: empty")
+	ErrDuplicate = errors.New("taskpool: duplicate task")
+	ErrFull      = errors.New("taskpool: capacity exceeded")
+	ErrInvalid   = errors.New("taskpool: invalid task")
+)
+
+const (
+	defaultMaxTasks       = 128
+	defaultMaxPayloadSize = int64(256 << 20)
+)
 
 type Pool struct {
-	mu    sync.Mutex
-	items map[[32]byte]*task.Task
+	mu          sync.Mutex
+	items       map[[32]byte]*task.Task
+	sizes       map[[32]byte]int64
+	maxItems    int
+	maxBytes    int64
+	currentSize int64
 }
 
-func New() *Pool { return &Pool{items: make(map[[32]byte]*task.Task)} }
+func New() *Pool {
+	return NewWithLimits(defaultMaxTasks, defaultMaxPayloadSize)
+}
 
-func (p *Pool) Add(t *task.Task) {
+func NewWithLimits(maxItems int, maxBytes int64) *Pool {
+	if maxItems <= 0 {
+		maxItems = defaultMaxTasks
+	}
+	if maxBytes <= 0 {
+		maxBytes = defaultMaxPayloadSize
+	}
+	return &Pool{
+		items:    make(map[[32]byte]*task.Task),
+		sizes:    make(map[[32]byte]int64),
+		maxItems: maxItems,
+		maxBytes: maxBytes,
+	}
+}
+
+func taskMemorySize(t *task.Task) int64 {
+	if t == nil {
+		return 0
+	}
+	return int64(len(t.PayloadRef) + len(t.Proof) + len(t.ResultRef) + len(t.Creator) + len(t.Nonce) + len(t.Worker))
+}
+
+func (p *Pool) Add(t *task.Task) error {
+	if t == nil {
+		return ErrInvalid
+	}
 	p.mu.Lock()
+	defer p.mu.Unlock()
+	if _, exists := p.items[t.ID]; exists {
+		return ErrDuplicate
+	}
+	size := taskMemorySize(t)
+	if len(p.items) >= p.maxItems || size > p.maxBytes-p.currentSize {
+		return ErrFull
+	}
 	p.items[t.ID] = t
-	p.mu.Unlock()
+	p.sizes[t.ID] = size
+	p.currentSize += size
+	return nil
 }
 
 func (p *Pool) Claim(tp task.TaskType, worker []byte) (*task.Task, error) {
@@ -40,12 +91,24 @@ func (p *Pool) Claim(tp task.TaskType, worker []byte) (*task.Task, error) {
 	if err := best.Assign(worker); err != nil {
 		return nil, err
 	}
+	p.refreshSizeLocked(best)
 	return best, nil
+}
+
+func (p *Pool) refreshSizeLocked(t *task.Task) {
+	old := p.sizes[t.ID]
+	next := taskMemorySize(t)
+	p.currentSize += next - old
+	p.sizes[t.ID] = next
 }
 
 func (p *Pool) Remove(id [32]byte) {
 	p.mu.Lock()
-	delete(p.items, id)
+	if _, ok := p.items[id]; ok {
+		p.currentSize -= p.sizes[id]
+		delete(p.sizes, id)
+		delete(p.items, id)
+	}
 	p.mu.Unlock()
 }
 
@@ -53,6 +116,12 @@ func (p *Pool) Size() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return len(p.items)
+}
+
+func (p *Pool) MemorySize() int64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.currentSize
 }
 
 func (p *Pool) List() []*task.Task {
@@ -75,5 +144,6 @@ func (p *Pool) Release(id [32]byte) {
 		t.ResultHash = [32]byte{}
 		t.ResultRef = ""
 		t.Proof = nil
+		p.refreshSizeLocked(t)
 	}
 }
