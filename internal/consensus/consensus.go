@@ -294,7 +294,7 @@ func BuildBlock(p Params, height uint64, prevHash [32]byte, timestamp int64, dim
 }
 
 func SignBlock(kp *crypto.MLDSAKeyPair, b *Block) error {
-	sig, err := crypto.MLDSA65Sign(kp, b.Hash[:], "ucn/block/v1")
+	sig, err := crypto.MLDSA65Sign(kp, b.Hash[:], "ucn/block/v2")
 	if err != nil {
 		return err
 	}
@@ -389,7 +389,7 @@ func ValidateBlock(p Params, b *Block, expectedPrev [32]byte, expectedHeight uin
 	if err != nil {
 		return fmt.Errorf("producer pubkey: %w", err)
 	}
-	if err := crypto.MLDSA65Verify(pub, b.Hash[:], b.Signature, "ucn/block/v1"); err != nil {
+	if err := crypto.MLDSA65Verify(pub, b.Hash[:], b.Signature, "ucn/block/v2"); err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidSignature, err)
 	}
 	if len(b.RewardAddress) == 0 {
