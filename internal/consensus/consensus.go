@@ -221,31 +221,66 @@ func BuildBlock(p Params, height uint64, prevHash [32]byte, timestamp int64, dim
 		Producer: append([]byte(nil), pr.Producer...), Dim: dim,
 		DifficultyBits: p.DifficultyBits, RewardAddress: append([]byte(nil), pr.RewardAddress...),
 	}
-	for {
-		b.Tasks = tasks
-		b.Transactions = txs
-		b.Reward = RewardAt(p, height, len(tasks))
-		b.MerkleRoot = merkleRoot(tasks)
-		b.TxRoot = transactionRoot(txs)
-		b.StateRoot = stateRoot(tasks, b.TxRoot)
+	buildCandidate := func(candidateTasks []*task.Task, candidateTxs []*ledger.Transaction) (bool, error) {
+		b.Tasks = candidateTasks
+		b.Transactions = candidateTxs
+		b.Reward = RewardAt(p, height, len(candidateTasks))
+		b.MerkleRoot = merkleRoot(candidateTasks)
+		b.TxRoot = transactionRoot(candidateTxs)
+		b.StateRoot = stateRoot(candidateTasks, b.TxRoot)
 		b.Hash = blockHash(b)
 		encoded, err := json.Marshal(b)
 		if err != nil {
-			return nil, fmt.Errorf("encode block: %w", err)
+			return false, fmt.Errorf("encode block: %w", err)
 		}
-		if len(encoded)+MaxBlockSignatureBytes <= MaxBlockBytes {
-			return b, nil
+		return len(encoded)+MaxBlockSignatureBytes <= MaxBlockBytes, nil
+	}
+
+	// Find the largest transaction prefix that fits while preserving all tasks.
+	lo, hi := 0, len(txs)
+	for lo < hi {
+		mid := lo + (hi-lo+1)/2
+		fits, err := buildCandidate(tasks, txs[:mid])
+		if err != nil {
+			return nil, err
 		}
-		if len(txs) > 0 {
-			txs = txs[:len(txs)-1]
-			continue
+		if fits {
+			lo = mid
+		} else {
+			hi = mid - 1
 		}
-		if len(tasks) > 0 {
-			tasks = tasks[:len(tasks)-1]
-			continue
+	}
+	txs = txs[:lo]
+	fits, err := buildCandidate(tasks, txs)
+	if err != nil {
+		return nil, err
+	}
+	if fits {
+		return b, nil
+	}
+
+	// If task payloads alone exceed the block budget, keep the largest
+	// deterministic task prefix that fits; excluded tasks remain pending.
+	lo, hi = 0, len(tasks)
+	for lo < hi {
+		mid := lo + (hi-lo+1)/2
+		fits, err := buildCandidate(tasks[:mid], nil)
+		if err != nil {
+			return nil, err
 		}
+		if fits {
+			lo = mid
+		} else {
+			hi = mid - 1
+		}
+	}
+	if lo == 0 {
 		return nil, ErrBlockTooLarge
 	}
+	if _, err := buildCandidate(tasks[:lo], nil); err != nil {
+		return nil, err
+	}
+	return b, nil
 }
 
 func SignBlock(kp *crypto.MLDSAKeyPair, b *Block) error {
