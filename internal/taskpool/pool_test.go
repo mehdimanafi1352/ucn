@@ -1,0 +1,77 @@
+package taskpool
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/ucn/ucn/internal/task"
+)
+
+func testPoolTask(id byte, payload string) *task.Task {
+	return &task.Task{
+		ID:        [32]byte{id},
+		Type:      task.TaskTypeMatMul,
+		Status:    task.StatusPending,
+		CreatedAt: int64(id),
+		PayloadRef: payload,
+	}
+}
+
+func TestPoolRejectsDuplicateTaskIDs(t *testing.T) {
+	p := New()
+	tk := testPoolTask(1, "payload")
+	if err := p.Add(tk); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Add(testPoolTask(1, "different")); !errors.Is(err, ErrDuplicate) {
+		t.Fatalf("got %v, want ErrDuplicate", err)
+	}
+	if p.Size() != 1 {
+		t.Fatalf("duplicate changed pool size: %d", p.Size())
+	}
+}
+
+func TestPoolEnforcesItemAndPayloadLimits(t *testing.T) {
+	p := NewWithLimits(1, 8)
+	if err := p.Add(testPoolTask(1, "12345678")); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Add(testPoolTask(2, "x")); !errors.Is(err, ErrFull) {
+		t.Fatalf("item limit: got %v, want ErrFull", err)
+	}
+	p.Remove([32]byte{1})
+	if err := p.Add(testPoolTask(2, "123456789")); !errors.Is(err, ErrFull) {
+		t.Fatalf("payload limit: got %v, want ErrFull", err)
+	}
+	if p.MemorySize() != 0 {
+		t.Fatalf("rejected task changed memory accounting: %d", p.MemorySize())
+	}
+}
+
+func TestPoolClaimReleaseAndRemoveMaintainMemoryAccounting(t *testing.T) {
+	p := NewWithLimits(4, 1024)
+	tk := testPoolTask(1, "payload")
+	if err := p.Add(tk); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Claim(task.TaskTypeMatMul, []byte("worker")); err != nil {
+		t.Fatal(err)
+	}
+	if p.MemorySize() <= int64(len("payload")) {
+		t.Fatalf("claim did not account for worker identity: %d", p.MemorySize())
+	}
+	p.Release(tk.ID)
+	if p.MemorySize() != int64(len("payload")) {
+		t.Fatalf("release did not restore memory accounting: %d", p.MemorySize())
+	}
+	p.Remove(tk.ID)
+	if p.Size() != 0 || p.MemorySize() != 0 {
+		t.Fatalf("remove left stale accounting: count=%d bytes=%d", p.Size(), p.MemorySize())
+	}
+}
+
+func TestPoolRejectsNilTask(t *testing.T) {
+	if err := New().Add(nil); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("got %v, want ErrInvalid", err)
+	}
+}
