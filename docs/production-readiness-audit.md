@@ -10,7 +10,11 @@ Status: **not ready for public testnet or mainnet**. The items below are protoco
 - Task commitment, payload identity, creator key format, and verified status are checked before accepting a task in a block.
 - The block producer signature is checked before expensive task computation.
 - Database corruption or an open failure no longer causes the node to silently initialize an empty replacement ledger.
-- Task admission is duplicate-safe and bounded by queue count and memory; request size, nonce size, metadata size, and deadline inputs are bounded.
+- Task admission is duplicate-safe and bounded by queue count and memory; expired tasks are removed without starving later work; request size, nonce size, metadata size, and deadline inputs are bounded.
+- The transaction mempool is bounded by count and bytes, stores isolated transaction copies, and relays only newly accepted transactions; accepted blocks are relayed across peers without duplicate gossip.
+- Encoded blocks have a 4 MiB consensus limit, transaction-count validation, and size-aware construction; P2P envelopes have an 8 MiB cap and inbound stream concurrency is bounded.
+- Genesis identity commits to all consensus parameters and protocol limits. Transaction, block, task-commitment, and P2P signature domains are versioned for protocol v2; task IDs bind task type and deadline.
+- Startup verifies a contiguous canonical block-key sequence with no fixed 100,000-height ceiling, checks the stored genesis against the configured network, and opens P2P only after state recovery.
 - P2P writes handle short writes; peer rate-limit state has a hard memory bound and stale-bucket eviction.
 - Wallet RPC rejects path traversal, validates request JSON, restricts read endpoints to GET, and disables response caching.
 - UI dependencies were upgraded to Vite 8.4.6 and @vitejs/plugin-react 6.4.0; CI reports zero npm audit vulnerabilities.
