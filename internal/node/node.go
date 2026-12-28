@@ -239,8 +239,10 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 		if len(n.blocks) > 0 && b.PrevHash != n.blocks[len(n.blocks)-1].Hash {
 			return nil, fmt.Errorf("canonical block %d does not link to the previous stored block", h)
 		}
-		if h > 0 && consensus.HashBlock(b) != b.Hash {
-			return nil, fmt.Errorf("canonical block %d has an invalid stored hash", h)
+		if h > 0 {
+			if err := consensus.VerifyBlockCommitments(b); err != nil {
+				return nil, fmt.Errorf("canonical block %d integrity check: %w", h, err)
+			}
 		}
 		n.blocks = append(n.blocks, b)
 		if h == lastHeight {
