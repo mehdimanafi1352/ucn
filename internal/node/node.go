@@ -572,13 +572,21 @@ func (n *Node) onBlock(ctx context.Context, from peer.ID, env *p2p.Envelope) {
 	}
 
 	n.mu.Lock()
-	defer n.mu.Unlock()
 	if err := n.applyBlockLocked(&b); err != nil {
+		n.mu.Unlock()
 		log.Printf("[p2p] failed to apply block from %s: %v", from.ShortString(), err)
 		return
 	}
 	n.addToForkTree(&b)
 	n.head = b.Hash
+	n.mu.Unlock()
+
+	relay, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgBlock, &b)
+	if err != nil {
+		log.Printf("[p2p] block relay encoding failed: %v", err)
+		return
+	}
+	n.host.Broadcast(ctx, relay)
 }
 
 func (n *Node) requestSync(ctx context.Context, from peer.ID, fromHeight uint64) {
@@ -640,6 +648,11 @@ func (n *Node) onBlkResp(ctx context.Context, from peer.ID, env *p2p.Envelope) {
 	n.addToForkTree(&b)
 	n.head = b.Hash
 	n.mu.Unlock()
+
+	relay, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgBlock, &b)
+	if err == nil {
+		n.host.Broadcast(ctx, relay)
+	}
 	n.requestSync(ctx, from, b.Height+1)
 }
 
