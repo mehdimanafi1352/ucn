@@ -88,7 +88,7 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 
 	l := ledger.New(cfg.ChainID, db)
 	_ = l.RegisterToken(ledger.TokenMeta{
-		ID: ledger.NativeTokenID, Symbol: "UCN", Name: "UCN", Decimals: 18, Supply: ledger.MaxSupply.String(),
+		ID: ledger.NativeTokenID, Symbol: "UCN", Name: "UCN", Decimals: 8, Supply: ledger.MaxSupply.String(),
 	})
 
 	n := &Node{
@@ -253,7 +253,7 @@ func (n *Node) applyBlock(b *consensus.Block) error {
 	if b.Height != n.height+1 || b.PrevHash != n.prev {
 		return fmt.Errorf("stale block")
 	}
-	reward := new(big.Int).SetUint64(b.Reward); reward.Mul(reward, new(big.Int).Exp(big.NewInt(10), big.NewInt(18), nil))
+	reward := new(big.Int).SetUint64(b.Reward); reward.Mul(reward, new(big.Int).Exp(big.NewInt(10), big.NewInt(8), nil))
 	if err := n.ledger.ApplyBlock(b.Hash, b.Transactions, b.RewardAddress, reward); err != nil {
 		return fmt.Errorf("apply ledger state: %w", err)
 	}
@@ -481,7 +481,7 @@ func (n *Node) applyBlockLocked(b *consensus.Block) error {
 	if b.Height != n.height+1 || b.PrevHash != n.prev {
 		return fmt.Errorf("stale block")
 	}
-	reward := new(big.Int).SetUint64(b.Reward); reward.Mul(reward, new(big.Int).Exp(big.NewInt(10), big.NewInt(18), nil))
+	reward := new(big.Int).SetUint64(b.Reward); reward.Mul(reward, new(big.Int).Exp(big.NewInt(10), big.NewInt(8), nil))
 	if err := n.ledger.ApplyBlock(b.Hash, b.Transactions, b.RewardAddress, reward); err != nil {
 		return fmt.Errorf("apply ledger state: %w", err)
 	}

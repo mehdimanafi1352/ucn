@@ -22,7 +22,7 @@ var (
 	ErrTokenNotRegistered  = errors.New("ledger: token not registered")
 )
 
-var MaxSupply = new(big.Int).Mul(big.NewInt(1_000_000_000), new(big.Int).Exp(big.NewInt(10), big.NewInt(18), nil))
+var MaxSupply = new(big.Int).Mul(big.NewInt(21_000_000), new(big.Int).Exp(big.NewInt(10), big.NewInt(8), nil))
 
 // Transaction supports any TokenID.
 type Transaction struct {
@@ -378,6 +378,11 @@ func (l *Ledger) ApplyBlock(blockHash [32]byte, txs []*Transaction, rewardPub []
 }
 
 func applyTransactionTxn(txn *badger.Txn, tx *Transaction) error {
+    return applyTransactionTxnWithFee(txn, tx, nil)
+}
+
+// applyTransactionTxnWithFee applies tx; if feeRecipient != nil, tx.Fee is credited to it.
+func applyTransactionTxnWithFee(txn *badger.Txn, tx *Transaction, feeRecipient []byte) error {
 	if _, err := txn.Get(tokenMetaKey(tx.TokenID)); err != nil {
 		if errors.Is(err, badger.ErrKeyNotFound) {
 			return ErrTokenNotRegistered

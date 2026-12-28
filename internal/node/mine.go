@@ -1,3 +1,7 @@
+// NOTE (PoUW honesty): runMiner falls back to MineOne (random MatMul) when no
+// client task is available in the taskpool. This is "Auto Mining" (PoW +
+// random MatMul) and is NOT a real client order. True Useful Compute happens
+// only via MineWithTask when a task from taskpool is claimed.
 package node
 
 import (
