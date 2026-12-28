@@ -3,16 +3,18 @@ package taskpool
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/ucn/ucn/internal/task"
 )
 
 func testPoolTask(id byte, payload string) *task.Task {
 	return &task.Task{
-		ID:        [32]byte{id},
-		Type:      task.TaskTypeMatMul,
-		Status:    task.StatusPending,
-		CreatedAt: int64(id),
+		ID:         [32]byte{id},
+		Type:       task.TaskTypeMatMul,
+		Status:     task.StatusPending,
+		CreatedAt:  time.Now().Unix(),
+		Deadline:   time.Now().Add(time.Hour).Unix(),
 		PayloadRef: payload,
 	}
 }
