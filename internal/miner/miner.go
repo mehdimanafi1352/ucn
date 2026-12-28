@@ -61,7 +61,7 @@ func (m *Miner) MineOne(ctx context.Context, height uint64, prevHash [32]byte, d
 		A []uint32 `json:"a"`
 		B []uint32 `json:"b"`
 	}{a, b})
-	tk, err := task.NewTask(task.TaskTypeMatMul, m.KP.Public.Bytes(), nonce, []byte("auto"), meta, string(payloadJSON), "", "", time.Minute)
+	tk, err := task.NewTask(task.TaskTypeMatMul, m.KP.Public.Bytes(), nonce, payloadJSON, meta, string(payloadJSON), "", "", time.Minute)
 	if err != nil {
 		return nil, err
 	}
