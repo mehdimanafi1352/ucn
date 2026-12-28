@@ -18,7 +18,7 @@
 
   /* متن */
   --text-1: #EAF3FF;
-  --text-2: #A8B8CCC;
+  --text-2: #A8B8CC;
   --text-3: #6B7C93;
   --text-inverse: #0A0E14;
 
@@ -191,7 +191,7 @@ a:hover { color: var(--accent-hover); text-decoration: underline; }
   box-shadow: 0 4px 14px var(--accent-glow);
 }
 .btn-primary:hover {
-  background: linear-gradient(135deg, #00F0FB,)#00D596);
+  background: linear-gradient(135deg, #00F0AB, #00D596);
   border-color: transparent;
   box-shadow: 0 6px 20px var(--accent-glow);
 }
@@ -336,3 +336,23 @@ textarea.input { resize: vertical; min-height: 80px; }
 @media (max-width: 900px) {
   body { font-size: 13px; }
 }
+
+
+/* UCN professional dashboard refinement */
+.app { grid-template-columns: 248px minmax(0,1fr); }
+.sidebar { border-left: 1px solid var(--border-strong); background: linear-gradient(180deg,rgba(17,24,36,.98),rgba(10,14,22,.98)); }
+.brand-logo { border-radius: 13px; background: linear-gradient(145deg,#7c5cff,#14c9a3); color:#fff; }
+.nav { gap: 5px; }
+.nav-item { min-height: 44px; border: 1px solid transparent; border-radius: 11px; }
+.nav-item.active { background: linear-gradient(90deg,rgba(20,201,163,.17),rgba(124,92,255,.07)); border-color:rgba(20,201,163,.16); }
+.topbar { min-height:72px; background:rgba(11,16,25,.82); border-bottom-color:var(--border-strong); }
+.content { padding: clamp(16px,2.2vw,32px); }
+.kpi { border-radius:16px; padding:20px; background:linear-gradient(145deg,rgba(29,39,56,.92),rgba(18,25,37,.92)); box-shadow:var(--shadow-md); }
+.kpi-value { letter-spacing:-.04em; }
+.panel,.glass.card { border-radius:16px; }
+.panel { background:linear-gradient(145deg,rgba(25,34,49,.94),rgba(16,22,33,.94)); }
+.table { border-collapse:separate; border-spacing:0; overflow:hidden; border-radius:12px; }
+.table th { background:rgba(255,255,255,.035); }
+.input { border-radius:10px; }
+@media(max-width:850px){.app{grid-template-columns:76px minmax(0,1fr)}.sidebar{padding:16px 9px}.brand{justify-content:center}.brand-text,.nav-item span:not(.icon),.sidebar-footer .rpc{display:none}.nav-item{justify-content:center;padding:10px 4px}.sidebar-footer{align-items:center}.topbar{flex-wrap:wrap}.topbar .actions{width:100%;margin:0;overflow:auto}.content{padding:14px}}
+@media(max-width:560px){.app{grid-template-columns:1fr;grid-template-rows:1fr 66px}.sidebar{grid-row:2;grid-column:1;flex-direction:row;padding:6px 8px;border:0;border-top:1px solid var(--border-strong);overflow-x:auto}.brand,.sidebar-footer{display:none}.nav{flex-direction:row;flex:1;justify-content:space-around}.nav-item{min-width:46px}.main{grid-row:1;grid-column:1}.nav-item span:not(.icon){display:none}.nav-item .icon{font-size:18px}}
