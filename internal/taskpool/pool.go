@@ -3,6 +3,7 @@ package taskpool
 import (
 	"errors"
 	"sync"
+	"time"
 
 	"github.com/ucn/ucn/internal/task"
 )
@@ -77,8 +78,12 @@ func (p *Pool) Claim(tp task.TaskType, worker []byte) (*task.Task, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	var best *task.Task
+	now := time.Now().Unix()
 	for _, t := range p.items {
 		if t.Status != task.StatusPending || t.Type != tp {
+			continue
+		}
+		if t.Deadline > 0 && t.Deadline <= now {
 			continue
 		}
 		if best == nil || t.CreatedAt < best.CreatedAt {
@@ -105,6 +110,25 @@ func (p *Pool) refreshSizeLocked(t *task.Task) {
 	next := taskMemorySize(t)
 	p.currentSize += next - old
 	p.sizes[t.ID] = next
+}
+
+// Expire removes pending tasks whose deadlines have passed and returns
+// them so the node can persist their terminal status.
+func (p *Pool) Expire(now int64) []*task.Task {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	var expired []*task.Task
+	for id, t := range p.items {
+		if t.Status != task.StatusPending || t.Deadline <= 0 || t.Deadline > now {
+			continue
+		}
+		t.Status = task.StatusExpired
+		p.currentSize -= p.sizes[id]
+		delete(p.sizes, id)
+		delete(p.items, id)
+		expired = append(expired, t)
+	}
+	return expired
 }
 
 func (p *Pool) Remove(id [32]byte) {
