@@ -464,27 +464,30 @@ func (n *Node) requestSync(ctx context.Context, from peer.ID, fromHeight uint64)
 }
 
 func (n *Node) onGetBlk(ctx context.Context, from peer.ID, env *p2p.Envelope) {
-	var req map[string]uint64
-	if err := json.Unmarshal(env.Payload, &req); err != nil {
+	var req struct {
+		From uint64 `json:"from"`
+	}
+	if err := json.Unmarshal(env.Payload, &req); err != nil || req.From == 0 {
 		return
 	}
-	fromH := req["from"]
 	n.mu.Lock()
 	currentHeight := n.height
 	n.mu.Unlock()
-	if fromH > currentHeight {
+	if req.From > currentHeight {
 		return
 	}
-	for h := fromH; h <= currentHeight; h++ {
-		b, err := n.store.GetBlock(h)
-		if err == nil {
-			env2, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgBlkResp, b)
-			if err != nil {
-				continue
-			}
-			_ = n.host.SendTo(ctx, from, env2)
-		}
+	// Serve exactly one block per request. The requester advances only after
+	// validating and committing the previous block, bounding peer work and
+	// avoiding unbounded response bursts on large height gaps.
+	b, err := n.store.GetBlock(req.From)
+	if err != nil {
+		return
 	}
+	response, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgBlkResp, b)
+	if err != nil {
+		return
+	}
+	_ = n.host.SendTo(ctx, from, response)
 }
 
 func (n *Node) onBlkResp(ctx context.Context, from peer.ID, env *p2p.Envelope) {
@@ -502,7 +505,10 @@ func (n *Node) onBlkResp(ctx context.Context, from peer.ID, env *p2p.Envelope) {
 	if err := consensus.ValidateBlock(n.paramsForHeight(expectedH), &b, expectedPrev, expectedH, b.Producer, n.cfg.ChainID); err != nil {
 		return
 	}
-	_ = n.applyBlock(&b)
+	if err := n.applyBlock(&b); err != nil {
+		return
+	}
+	n.requestSync(ctx, from, b.Height+1)
 }
 
 // addToForkTree inserts a block into the in-memory fork tree.
