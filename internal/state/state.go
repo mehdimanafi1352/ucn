@@ -49,6 +49,25 @@ func (s *Store) PutTask(t *task.Task) error {
 	})
 }
 
+// PutTaskIfAbsent atomically admits a new task without overwriting an
+// existing task with the same identifier.
+func (s *Store) PutTaskIfAbsent(t *task.Task) error {
+	if t == nil {
+		return errors.New("state: nil task")
+	}
+	return s.db.Update(func(txn *badger.Txn) error {
+		_, err := txn.Get(taskKey(t.ID))
+		if err == nil {
+			return ErrConflict
+		}
+		if !errors.Is(err, badger.ErrKeyNotFound) {
+			return err
+		}
+		return s.PutTaskTxn(txn, t)
+	})
+}
+
+
 // PutTaskTxn stores a task in the caller's Badger transaction so task lifecycle
 // state can commit atomically with the block that finalizes it.
 func (s *Store) PutTaskTxn(txn *badger.Txn, t *task.Task) error {
