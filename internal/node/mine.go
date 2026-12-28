@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -64,8 +65,13 @@ func (n *Node) serveMine(mux *http.ServeMux) {
 			Address string `json:"address"`
 			Dim     int    `json:"dim"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			http.Error(w, "json", 400)
+		if err := decodeJSONBody(w, r, &req, 64<<10); err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				http.Error(w, "mining request too large", http.StatusRequestEntityTooLarge)
+				return
+			}
+			http.Error(w, "json", http.StatusBadRequest)
 			return
 		}
 
@@ -132,6 +138,10 @@ func (n *Node) serveMine(mux *http.ServeMux) {
 	})
 
 	mux.HandleFunc("/mine/status", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method", http.StatusMethodNotAllowed)
+			return
+		}
 		st.mu.Lock()
 		defer st.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
