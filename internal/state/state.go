@@ -44,11 +44,22 @@ func taskKey(id [32]byte) []byte { return append([]byte(prefixTask), id[:]...) }
 func blockKey(h uint64) []byte   { return []byte(fmt.Sprintf("%s%020d", prefixBlock, h)) }
 
 func (s *Store) PutTask(t *task.Task) error {
+	return s.db.Update(func(txn *badger.Txn) error {
+		return s.PutTaskTxn(txn, t)
+	})
+}
+
+// PutTaskTxn stores a task in the caller's Badger transaction so task lifecycle
+// state can commit atomically with the block that finalizes it.
+func (s *Store) PutTaskTxn(txn *badger.Txn, t *task.Task) error {
+	if txn == nil || t == nil {
+		return errors.New("state: nil transaction or task")
+	}
 	data, err := encodeTask(t)
 	if err != nil {
 		return err
 	}
-	return s.db.Update(func(txn *badger.Txn) error { return txn.Set(taskKey(t.ID), data) })
+	return txn.Set(taskKey(t.ID), data)
 }
 
 func (s *Store) GetTask(id [32]byte) (*task.Task, error) {
