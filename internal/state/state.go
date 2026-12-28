@@ -71,13 +71,22 @@ func (s *Store) GetTask(id [32]byte) (*task.Task, error) {
 }
 
 func (s *Store) PutBlock(b *consensus.Block) error {
+	return s.db.Update(func(txn *badger.Txn) error {
+		return s.PutBlockTxn(txn, b)
+	})
+}
+
+// PutBlockTxn stores a block using the caller's Badger transaction. This lets
+// the canonical block record and its ledger effects commit atomically.
+func (s *Store) PutBlockTxn(txn *badger.Txn, b *consensus.Block) error {
+	if txn == nil || b == nil {
+		return errors.New("state: nil transaction or block")
+	}
 	data, err := json.Marshal(b)
 	if err != nil {
 		return err
 	}
-	return s.db.Update(func(txn *badger.Txn) error {
-		return txn.Set(blockKey(b.Height), data)
-	})
+	return txn.Set(blockKey(b.Height), data)
 }
 
 func (s *Store) GetBlock(h uint64) (*consensus.Block, error) {
