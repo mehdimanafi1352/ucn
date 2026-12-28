@@ -204,6 +204,7 @@ func (n *Node) handleTaskGet(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method", http.StatusMethodNotAllowed)
 		return
 	}
+	n.expirePendingTasks()
 	idHex := r.URL.Query().Get("id")
 	if idHex == "" {
 		http.Error(w, "missing ?id=", http.StatusBadRequest)
