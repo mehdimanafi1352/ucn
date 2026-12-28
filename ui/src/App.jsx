@@ -7,6 +7,7 @@ import Explorer from './components/Explorer.jsx'
 import Exchange from './components/Exchange.jsx'
 import Gateway from './components/Gateway.jsx'
 import Settings from './components/Settings.jsx'
+import Mining from './components/Mining.jsx'
 import { api } from './api.js'
 
 export default function App() {
@@ -55,6 +56,7 @@ export default function App() {
         </div>
       )}
       {tab === 'settings' && <Settings onSaved={refresh} />}
+      {tab === 'mining' && <Mining status={status} onRefresh={refresh} />}
     </Layout>
   )
 }
