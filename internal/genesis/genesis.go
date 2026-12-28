@@ -3,7 +3,9 @@ package genesis
 import (
 	"crypto/sha3"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/ucn/ucn/internal/consensus"
 	"github.com/ucn/ucn/internal/crypto"
@@ -18,12 +20,12 @@ const (
 )
 
 const (
-	TestnetGenesisHash = "ece2ce9bff27763150e237307977d036067f1afc1d78b7f04a56a0ed07fecbbe"
-	TestnetStateRoot   = "a0162aa520e71e72344bed4193a5e07ad074e5c1c01926ea0230078e5d3549c4"
-	StagingGenesisHash = "25449a9ee41a6f8860acb074c999dde6d7332bebff21c997936957b13868e908"
-	StagingStateRoot   = "9b26a728f40fff0f1809245dd33f38603707f83dce057c1e442a72842b5a5bf5"
-	MainnetGenesisHash = "30b12d2bec212acd9f789b3b6ea00c8793229589e9d6c52feff0c6dbd36f6fc0"
-	MainnetStateRoot   = "b9633ffbfc584552dbe903685eacc692f7a863a7d0db8148a783c64a793808f8"
+	TestnetGenesisHash = "fe11a78da8e12aa6c0efd83f9e453a450c9ec35fc7374573cdc8f5a03e5d4875"
+	TestnetStateRoot   = "78598378a11cdcc47799c9f8bcfe115b9966e5713b942c84488d9e0fd7bd9183"
+	StagingGenesisHash = "eb3134f74ad2c24bfee503a1bddfdf2db0bcfbc100eda3f9869038c4f05f9732"
+	StagingStateRoot   = "ff63b4882c1d885785efb06667ec23b2a2eb2c7f80dc93d0eed8b4329a4390df"
+	MainnetGenesisHash = "0744633c43f27d617ada2a10f09358b5340b777526540e4a5c145508edf3e553"
+	MainnetStateRoot   = "900117da4e54645ea39c995214faecb4f3edfd587f9497fa0bd6696277b9a88e"
 )
 
 type Network struct {
@@ -103,7 +105,46 @@ var (
 )
 
 func BuildGenesis(net Network) *consensus.Block {
-	seedInput := fmt.Sprintf("%s|%s|%d|%d", net.ChainID, net.Seed, net.Params.MatrixDimBase, net.Timestamp)
+	type consensusIdentity struct {
+		ProtocolVersion            uint32
+		BlockTimeSec               int64
+		MatrixDimBase              int
+		SpotChecks                 int
+		MaxTasksPerBlk             int
+		BlockReward                uint64
+		RewardPerTask              uint64
+		HalvingInterval            uint64
+		DifficultyInterval         uint64
+		MinDim                     int
+		MaxDim                     int
+		DifficultyBits             uint8
+		MaxBlockBytes              int
+		MaxTransactionsPerBlock    int
+		MaxCommitmentNonceBytes    int
+		MedianTimePastWindow       int
+		MaxFutureDriftSeconds      int64
+	}
+	identity := consensusIdentity{
+		ProtocolVersion:         consensus.ConsensusProtocolVersion,
+		BlockTimeSec:            net.Params.BlockTimeSec,
+		MatrixDimBase:           net.Params.MatrixDimBase,
+		SpotChecks:              net.Params.SpotChecks,
+		MaxTasksPerBlk:          net.Params.MaxTasksPerBlk,
+		BlockReward:             net.Params.BlockReward,
+		RewardPerTask:           net.Params.RewardPerTask,
+		HalvingInterval:         net.Params.HalvingInterval,
+		DifficultyInterval:      net.Params.DifficultyInterval,
+		MinDim:                  net.Params.MinDim,
+		MaxDim:                  net.Params.MaxDim,
+		DifficultyBits:          net.Params.DifficultyBits,
+		MaxBlockBytes:           consensus.MaxBlockBytes,
+		MaxTransactionsPerBlock: consensus.MaxTransactionsPerBlock,
+		MaxCommitmentNonceBytes: crypto.MaxCommitmentNonceBytes,
+		MedianTimePastWindow:    consensus.MedianTimePastWindow,
+		MaxFutureDriftSeconds:   int64(consensus.MaxFutureDrift / time.Second),
+	}
+	paramsJSON, _ := json.Marshal(identity)
+	seedInput := fmt.Sprintf("UCN/genesis/v2|%s|%s|%d|%s", net.ChainID, net.Seed, net.Timestamp, paramsJSON)
 	h := sha3.Sum256([]byte(seedInput))
 	b := &consensus.Block{
 		Height:    0,
