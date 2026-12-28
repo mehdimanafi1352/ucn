@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ucn/ucn/internal/crypto"
+	"github.com/ucn/ucn/internal/state"
 	"github.com/ucn/ucn/internal/task"
 )
 
@@ -39,7 +41,7 @@ func (n *Node) handleTaskSubmit(w http.ResponseWriter, r *http.Request) {
 		MetaHex     string `json:"meta_hex"`
 		DeadlineSec int64  `json:"deadline_sec"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeJSONBody(w, r, &req, 4<<20); err != nil {
 		http.Error(w, "bad json", http.StatusBadRequest)
 		return
 	}
@@ -73,6 +75,10 @@ func (n *Node) handleTaskSubmit(w http.ResponseWriter, r *http.Request) {
 	payload, err := hex.DecodeString(stripHexPrefix(req.PayloadHex))
 	if err != nil || len(payload) == 0 {
 		http.Error(w, "bad payload_hex", http.StatusBadRequest)
+		return
+	}
+	if len(payload) > 2<<20 {
+		http.Error(w, "payload exceeds the current 2 MiB task transport limit", http.StatusRequestEntityTooLarge)
 		return
 	}
 	var chk struct {
@@ -116,8 +122,15 @@ func (n *Node) handleTaskSubmit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "create task: "+err.Error(), http.StatusBadRequest)
 		return
 	}
+	if err := n.store.PutTaskIfAbsent(tk); err != nil {
+		if errors.Is(err, state.ErrConflict) {
+			http.Error(w, "task already exists", http.StatusConflict)
+			return
+		}
+		http.Error(w, "persist task: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
 	n.pool.Add(tk)
-	_ = n.store.PutTask(tk)
 	writeJSON(w, 200, map[string]any{
 		"id":           hex.EncodeToString(tk.ID[:]),
 		"type":         tk.Type,
