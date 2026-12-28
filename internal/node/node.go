@@ -7,6 +7,7 @@ import (
 	"log"
 	"math/big"
 	"sync"
+	"time"
 
 	"github.com/dgraph-io/badger/v4"
 	"github.com/libp2p/go-libp2p/core/peer"
@@ -18,6 +19,7 @@ import (
 	"github.com/ucn/ucn/internal/p2p"
 	"github.com/ucn/ucn/internal/state"
 	"github.com/ucn/ucn/internal/taskpool"
+	"github.com/ucn/ucn/internal/task"
 )
 
 type Config struct {
@@ -106,6 +108,40 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 		byHeight:     make(map[uint64][][32]byte),
 		totalDiff:    make(map[[32]byte]uint64),
 	}
+	// Restore persisted task orders after restart. In-flight work is made
+	// claimable again; expired and terminal tasks are not re-enqueued.
+	if savedTasks, err := store.ListTasks(); err != nil {
+		log.Printf("[taskpool] restore failed: %v", err)
+	} else {
+		now := time.Now().Unix()
+		for _, tk := range savedTasks {
+			if tk == nil {
+				continue
+			}
+			if tk.Deadline > 0 && tk.Deadline <= now {
+				tk.Status = task.StatusExpired
+				_ = store.PutTask(tk)
+				continue
+			}
+			switch tk.Status {
+			case task.StatusPending:
+				n.pool.Add(tk)
+			case task.StatusAssigned, task.StatusCompleted:
+				tk.Status = task.StatusPending
+				tk.Worker = nil
+				tk.ResultHash = [32]byte{}
+				tk.ResultRef = ""
+				tk.Proof = nil
+				if err := store.PutTask(tk); err != nil {
+					log.Printf("[taskpool] reset task %x: %v", tk.ID[:4], err)
+					continue
+				}
+				n.pool.Add(tk)
+			}
+		}
+		log.Printf("[taskpool] restored %d pending orders", n.pool.Size())
+	}
+
 	host.Register(p2p.MsgTx, n.onTx)
 	host.Register(p2p.MsgBlock, n.onBlock)
 	host.Register(p2p.MsgGetBlk, n.onGetBlk)
