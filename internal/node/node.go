@@ -266,10 +266,14 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 
 func (n *Node) Start(ctx context.Context) error {
 	<-ctx.Done()
-	if n.db != nil {
-		n.db.Close()
+	var hostErr, dbErr error
+	if n.host != nil {
+		hostErr = n.host.Close()
 	}
-	return n.host.Close()
+	if n.db != nil {
+		dbErr = n.db.Close()
+	}
+	return errors.Join(hostErr, dbErr)
 }
 
 func (n *Node) Host() *p2p.Host        { return n.host }
