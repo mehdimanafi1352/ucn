@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -87,10 +88,19 @@ func (n *Node) StartRPC(ctx context.Context, addr string) error {
 		}
 		var tx ledger.Transaction
 		if err := decodeJSONBody(w, r, &tx, 1<<20); err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				http.Error(w, "transaction request too large", http.StatusRequestEntityTooLarge)
+				return
+			}
 			http.Error(w, "bad json", http.StatusBadRequest)
 			return
 		}
 		if err := n.SubmitTransaction(ctx, &tx); err != nil {
+			if errors.Is(err, ErrMempoolFull) {
+				http.Error(w, err.Error(), http.StatusServiceUnavailable)
+				return
+			}
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
@@ -105,6 +115,11 @@ func (n *Node) StartRPC(ctx context.Context, addr string) error {
 		}
 		var b consensus.Block
 		if err := decodeJSONBody(w, r, &b, 4<<20); err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				http.Error(w, "block request too large", http.StatusRequestEntityTooLarge)
+				return
+			}
 			http.Error(w, "bad json", http.StatusBadRequest)
 			return
 		}
@@ -142,6 +157,10 @@ func (n *Node) StartRPC(ctx context.Context, addr string) error {
 	})
 
 	mux.HandleFunc("/peers", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method", http.StatusMethodNotAllowed)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		var peers []string
 		for _, p := range n.Host().H.Network().Peers() {
@@ -151,6 +170,10 @@ func (n *Node) StartRPC(ctx context.Context, addr string) error {
 	})
 
 	mux.HandleFunc("/checkpoints/latest", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method", http.StatusMethodNotAllowed)
+			return
+		}
 		cp, err := n.cpStore.Latest()
 		if err != nil {
 			http.Error(w, "no checkpoint yet", 404)
@@ -166,9 +189,16 @@ func (n *Node) StartRPC(ctx context.Context, addr string) error {
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       90 * time.Second,
-		MaxHeaderBytes:    1 << 20,
+		MaxHeaderBytes:    64 << 10,
 	}
-	go func() { <-ctx.Done(); srv.Shutdown(context.Background()) }()
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			_ = srv.Close()
+		}
+	}()
 	log.Printf("[rpc] listening on %s", addr)
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		return err
