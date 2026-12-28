@@ -239,14 +239,6 @@ func ValidateBlock(p Params, b *Block, expectedPrev [32]byte, expectedHeight uin
 	if len(b.Tasks) == 0 && len(b.Transactions) == 0 {
 		return ErrNoValidTasks
 	}
-	for _, t := range b.Tasks {
-		if t == nil {
-			return fmt.Errorf("nil task in block")
-		}
-		if err := verify.VerifyTask(t); err != nil {
-			return fmt.Errorf("task %x: %w", t.ID[:4], err)
-		}
-	}
 	if b.MerkleRoot != merkleRoot(b.Tasks) {
 		return fmt.Errorf("task merkle root mismatch")
 	}
@@ -266,10 +258,8 @@ func ValidateBlock(p Params, b *Block, expectedPrev [32]byte, expectedHeight uin
 	if !MeetsDifficulty(b.Hash, b.DifficultyBits) {
 		return ErrInvalidProofOfWork
 	}
-	if len(b.Signature) == 0 {
-		return ErrInvalidSignature
-	}
-	if !bytesEqual(b.Producer, producerPub) {
+	// Authenticate the producer before performing expensive task verification.
+	if len(b.Signature) == 0 || !bytesEqual(b.Producer, producerPub) {
 		return ErrInvalidSignature
 	}
 	pub, err := crypto.MLDSA65PublicKeyFromBytes(producerPub)
@@ -288,6 +278,11 @@ func ValidateBlock(p Params, b *Block, expectedPrev [32]byte, expectedHeight uin
 	for i, tx := range b.Transactions {
 		if err := ledger.ValidateTransaction(tx, chainID); err != nil {
 			return fmt.Errorf("%w at index %d: %v", ErrInvalidTransaction, i, err)
+		}
+	}
+	for _, t := range b.Tasks {
+		if err := verify.VerifyTask(t); err != nil {
+			return fmt.Errorf("task %x: %w", t.ID[:4], err)
 		}
 	}
 	return nil
