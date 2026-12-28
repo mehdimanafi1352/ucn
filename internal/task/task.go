@@ -53,8 +53,8 @@ type Task struct {
 }
 
 // ComputeID derives the stable task identifier from all identity-bearing fields.
-func ComputeID(taskType TaskType, commitment [32]byte, creator []byte, createdAt, deadline int64, payloadRef string) [32]byte {
-	buf := make([]byte, 0, 32+len(creator)+len(payloadRef)+48)
+func ComputeID(taskType TaskType, commitment [32]byte, creator []byte, createdAt, deadline int64, payloadRef, modelRef, inputRef string) [32]byte {
+	buf := make([]byte, 0, 32+len(creator)+len(payloadRef)+len(modelRef)+len(inputRef)+64)
 	buf = append(buf, []byte("UCN/task/v2")...)
 	buf = append(buf, byte(taskType))
 	buf = append(buf, commitment[:]...)
@@ -64,6 +64,10 @@ func ComputeID(taskType TaskType, commitment [32]byte, creator []byte, createdAt
 	buf = append(buf, crypto.Uint64ToBytes(uint64(deadline))...)
 	buf = append(buf, crypto.Uint64ToBytes(uint64(len(payloadRef)))...)
 	buf = append(buf, []byte(payloadRef)...)
+	buf = append(buf, crypto.Uint64ToBytes(uint64(len(modelRef)))...)
+	buf = append(buf, []byte(modelRef)...)
+	buf = append(buf, crypto.Uint64ToBytes(uint64(len(inputRef)))...)
+	buf = append(buf, []byte(inputRef)...)
 	return crypto.SHA3_256(buf)
 }
 
@@ -78,7 +82,7 @@ func NewTask(t TaskType, creator, nonce, payload, meta []byte, payloadRef, model
 	now := time.Now().Unix()
 	metaHash := crypto.Blake3_256(meta)
 	deadlineAt := now + int64(deadline.Seconds())
-	id := ComputeID(t, commitment, creator, now, deadlineAt, payloadRef)
+	id := ComputeID(t, commitment, creator, now, deadlineAt, payloadRef, modelRef, inputRef)
 	return &Task{
 		ID: id, Type: t, Creator: creator, Nonce: nonce, Commitment: commitment,
 		PayloadRef: payloadRef, MetaHash: metaHash, ModelRef: modelRef, InputRef: inputRef,
