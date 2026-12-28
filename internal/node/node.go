@@ -230,6 +230,15 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 		if err != nil {
 			return nil, fmt.Errorf("load canonical block %d: %w", h, err)
 		}
+		if b.Height != h {
+			return nil, fmt.Errorf("canonical block key/height mismatch: key=%d value=%d", h, b.Height)
+		}
+		if len(n.blocks) > 0 && b.PrevHash != n.blocks[len(n.blocks)-1].Hash {
+			return nil, fmt.Errorf("canonical block %d does not link to the previous stored block", h)
+		}
+		if h > 0 && consensus.HashBlock(b) != b.Hash {
+			return nil, fmt.Errorf("canonical block %d has an invalid stored hash", h)
+		}
 		n.blocks = append(n.blocks, b)
 		if h == lastHeight {
 			break
