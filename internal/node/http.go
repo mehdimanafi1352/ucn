@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"io"
 	"net/http"
+	"time"
 
 	"github.com/ucn/ucn/internal/consensus"
 	"github.com/ucn/ucn/internal/ledger"
@@ -54,6 +56,22 @@ func corsMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any, maxBytes int64) error {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(dst); err != nil {
+		return err
+	}
+	var extra any
+	if err := dec.Decode(&extra); err != io.EOF {
+		if err == nil {
+			return fmt.Errorf("multiple JSON values")
+		}
+		return err
+	}
+	return nil
+}
+
 func (n *Node) StartRPC(ctx context.Context, addr string) error {
 	mux := http.NewServeMux()
 	n.serveMine(mux)
@@ -68,7 +86,7 @@ func (n *Node) StartRPC(ctx context.Context, addr string) error {
 			return
 		}
 		var tx ledger.Transaction
-		if err := json.NewDecoder(r.Body).Decode(&tx); err != nil {
+		if err := decodeJSONBody(w, r, &tx, 1<<20); err != nil {
 			http.Error(w, "bad json", http.StatusBadRequest)
 			return
 		}
@@ -86,7 +104,7 @@ func (n *Node) StartRPC(ctx context.Context, addr string) error {
 			return
 		}
 		var b consensus.Block
-		if err := json.NewDecoder(r.Body).Decode(&b); err != nil {
+		if err := decodeJSONBody(w, r, &b, 4<<20); err != nil {
 			http.Error(w, "bad json", http.StatusBadRequest)
 			return
 		}
@@ -141,7 +159,15 @@ func (n *Node) StartRPC(ctx context.Context, addr string) error {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(cp)
 	})
-	srv := &http.Server{Addr: addr, Handler: securityHeaders(corsMiddleware(mux))}
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           securityHeaders(corsMiddleware(mux)),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       90 * time.Second,
+		MaxHeaderBytes:    1 << 20,
+	}
 	go func() { <-ctx.Done(); srv.Shutdown(context.Background()) }()
 	log.Printf("[rpc] listening on %s", addr)
 	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
