@@ -215,7 +215,7 @@ func BuildBlock(p Params, height uint64, prevHash [32]byte, timestamp int64, dim
 		}
 		return false
 	})
-	txs := append([]*ledger.Transaction(nil), pr.Transactions...)
+	allTxs := append([]*ledger.Transaction(nil), pr.Transactions...)
 	b := &Block{
 		Height: height, PrevHash: prevHash, Timestamp: timestamp,
 		Producer: append([]byte(nil), pr.Producer...), Dim: dim,
@@ -235,49 +235,56 @@ func BuildBlock(p Params, height uint64, prevHash [32]byte, timestamp int64, dim
 		}
 		return len(encoded)+MaxBlockSignatureBytes <= MaxBlockBytes, nil
 	}
-
-	// Find the largest transaction prefix that fits while preserving all tasks.
-	lo, hi := 0, len(txs)
-	for lo < hi {
-		mid := lo + (hi-lo+1)/2
-		fits, err := buildCandidate(tasks, txs[:mid])
-		if err != nil {
-			return nil, err
+	fitTransactions := func(candidateTasks []*task.Task) ([]*ledger.Transaction, bool, error) {
+		lo, hi := 0, len(allTxs)
+		for lo < hi {
+			mid := lo + (hi-lo+1)/2
+			fits, err := buildCandidate(candidateTasks, allTxs[:mid])
+			if err != nil {
+				return nil, false, err
+			}
+			if fits {
+				lo = mid
+			} else {
+				hi = mid - 1
+			}
 		}
-		if fits {
-			lo = mid
-		} else {
-			hi = mid - 1
-		}
+		selected := allTxs[:lo]
+		fits, err := buildCandidate(candidateTasks, selected)
+		return selected, fits, err
 	}
-	txs = txs[:lo]
-	fits, err := buildCandidate(tasks, txs)
+
+	// Preserve all tasks first, then include the largest transaction prefix.
+	txs, fits, err := fitTransactions(tasks)
 	if err != nil {
 		return nil, err
 	}
-	if fits {
-		return b, nil
-	}
-
-	// If task payloads alone exceed the block budget, keep the largest
-	// deterministic task prefix that fits; excluded tasks remain pending.
-	lo, hi = 0, len(tasks)
-	for lo < hi {
-		mid := lo + (hi-lo+1)/2
-		fits, err := buildCandidate(tasks[:mid], nil)
+	if !fits {
+		// If tasks alone exceed the budget, keep the largest deterministic
+		// task prefix that fits, then refill the remaining space with txs.
+		lo, hi := 0, len(tasks)
+		for lo < hi {
+			mid := lo + (hi-lo+1)/2
+			fits, err := buildCandidate(tasks[:mid], nil)
+			if err != nil {
+				return nil, err
+			}
+			if fits {
+				lo = mid
+			} else {
+				hi = mid - 1
+			}
+		}
+		tasks = tasks[:lo]
+		txs, fits, err = fitTransactions(tasks)
 		if err != nil {
 			return nil, err
 		}
-		if fits {
-			lo = mid
-		} else {
-			hi = mid - 1
-		}
 	}
-	if lo == 0 {
+	if !fits || (len(tasks) == 0 && len(txs) == 0) {
 		return nil, ErrBlockTooLarge
 	}
-	if _, err := buildCandidate(tasks[:lo], nil); err != nil {
+	if _, err := buildCandidate(tasks, txs); err != nil {
 		return nil, err
 	}
 	return b, nil
