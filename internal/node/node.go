@@ -290,6 +290,21 @@ func (n *Node) SubmitBlock(ctx context.Context, b *consensus.Block) error {
 	return nil
 }
 
+func (n *Node) persistBlockTxn(txn *badger.Txn, b *consensus.Block) error {
+	if err := n.store.PutBlockTxn(txn, b); err != nil {
+		return err
+	}
+	for _, tk := range b.Tasks {
+		if tk == nil {
+			continue
+		}
+		if err := n.store.PutTaskTxn(txn, tk); err != nil {
+			return fmt.Errorf("persist task %x: %w", tk.ID[:4], err)
+		}
+	}
+	return nil
+}
+
 func (n *Node) applyBlock(b *consensus.Block) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -297,16 +312,12 @@ func (n *Node) applyBlock(b *consensus.Block) error {
 		return fmt.Errorf("stale block")
 	}
 	reward := new(big.Int).SetUint64(b.Reward); reward.Mul(reward, new(big.Int).Exp(big.NewInt(10), big.NewInt(8), nil))
-	if err := n.ledger.ApplyBlockWithCommit(b.Hash, b.Transactions, b.RewardAddress, reward, func(txn *badger.Txn) error { return n.store.PutBlockTxn(txn, b) }); err != nil {
+	if err := n.ledger.ApplyBlockWithCommit(b.Hash, b.Transactions, b.RewardAddress, reward, n.persistBlockTxn); err != nil {
 		return fmt.Errorf("apply ledger state: %w", err)
 	}
 	for _, tk := range b.Tasks {
-		if tk == nil {
-			continue
-		}
-		n.pool.Remove(tk.ID)
-		if err := n.store.PutTask(tk); err != nil {
-			log.Printf("[taskpool] persist completed task %x: %v", tk.ID[:4], err)
+		if tk != nil {
+			n.pool.Remove(tk.ID)
 		}
 	}
 	n.blocks = append(n.blocks, b)
@@ -544,16 +555,12 @@ func (n *Node) applyBlockLocked(b *consensus.Block) error {
 		return fmt.Errorf("stale block")
 	}
 	reward := new(big.Int).SetUint64(b.Reward); reward.Mul(reward, new(big.Int).Exp(big.NewInt(10), big.NewInt(8), nil))
-	if err := n.ledger.ApplyBlockWithCommit(b.Hash, b.Transactions, b.RewardAddress, reward, func(txn *badger.Txn) error { return n.store.PutBlockTxn(txn, b) }); err != nil {
+	if err := n.ledger.ApplyBlockWithCommit(b.Hash, b.Transactions, b.RewardAddress, reward, n.persistBlockTxn); err != nil {
 		return fmt.Errorf("apply ledger state: %w", err)
 	}
 	for _, tk := range b.Tasks {
-		if tk == nil {
-			continue
-		}
-		n.pool.Remove(tk.ID)
-		if err := n.store.PutTask(tk); err != nil {
-			log.Printf("[taskpool] persist completed task %x: %v", tk.ID[:4], err)
+		if tk != nil {
+			n.pool.Remove(tk.ID)
 		}
 	}
 	n.blocks = append(n.blocks, b)
@@ -575,9 +582,7 @@ func (n *Node) applyBlockLocked(b *consensus.Block) error {
 		}
 	}
 	n.mempool = kept
-	if err := n.store.PutBlock(b); err != nil {
-		log.Printf("[state] failed to save block %d: %v", b.Height, err)
-	}
+
 	if checkpoint.IsCheckpointHeight(b.Height) {
 		prev := [32]byte{}
 		if last, err := n.cpStore.Latest(); err == nil {
