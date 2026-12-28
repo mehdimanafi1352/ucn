@@ -134,8 +134,15 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 	}
 
 	startH := uint64(0)
-	if lastHeight > 1000 {
-		startH = lastHeight - 1000
+	// Keep enough canonical history to calculate the next difficulty window
+	// after a restart. The retarget at height H needs the preceding
+	// DifficultyInterval blocks, including the parent at H-1.
+	historyWindow := cfg.Params.DifficultyInterval
+	if historyWindow < 1000 {
+		historyWindow = 1000
+	}
+	if lastHeight+1 > historyWindow {
+		startH = lastHeight - historyWindow + 1
 	}
 	for h := startH; h <= lastHeight; h++ {
 		b, err := n.store.GetBlock(h)
