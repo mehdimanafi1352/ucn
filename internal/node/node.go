@@ -312,7 +312,7 @@ func (n *Node) applyBlock(b *consensus.Block) error {
 		return fmt.Errorf("stale block")
 	}
 	reward := new(big.Int).SetUint64(b.Reward); reward.Mul(reward, new(big.Int).Exp(big.NewInt(10), big.NewInt(8), nil))
-	if err := n.ledger.ApplyBlockWithCommit(b.Hash, b.Transactions, b.RewardAddress, reward, n.persistBlockTxn); err != nil {
+	if err := n.ledger.ApplyBlockWithCommit(b.Hash, b.Transactions, b.RewardAddress, reward, func(txn *badger.Txn) error { return n.persistBlockTxn(txn, b) }); err != nil {
 		return fmt.Errorf("apply ledger state: %w", err)
 	}
 	for _, tk := range b.Tasks {
@@ -555,7 +555,7 @@ func (n *Node) applyBlockLocked(b *consensus.Block) error {
 		return fmt.Errorf("stale block")
 	}
 	reward := new(big.Int).SetUint64(b.Reward); reward.Mul(reward, new(big.Int).Exp(big.NewInt(10), big.NewInt(8), nil))
-	if err := n.ledger.ApplyBlockWithCommit(b.Hash, b.Transactions, b.RewardAddress, reward, n.persistBlockTxn); err != nil {
+	if err := n.ledger.ApplyBlockWithCommit(b.Hash, b.Transactions, b.RewardAddress, reward, func(txn *badger.Txn) error { return n.persistBlockTxn(txn, b) }); err != nil {
 		return fmt.Errorf("apply ledger state: %w", err)
 	}
 	for _, tk := range b.Tasks {
