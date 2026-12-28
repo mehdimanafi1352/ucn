@@ -84,8 +84,7 @@ func (t *Task) Assign(worker []byte) error {
 	if t.Status != StatusPending {
 		return ErrTaskNotPending
 	}
-	if time.Now().Unix() > t.Deadline {
-		t.Status = StatusExpired
+	if t.Deadline > 0 && time.Now().Unix() >= t.Deadline {
 		return ErrTaskExpired
 	}
 	t.Worker = worker
