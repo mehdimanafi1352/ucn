@@ -52,6 +52,16 @@ type Task struct {
 	Proof      []byte
 }
 
+// ComputeID derives the stable task identifier from all identity-bearing fields.
+func ComputeID(commitment [32]byte, creator []byte, createdAt int64, payloadRef string) [32]byte {
+	buf := make([]byte, 0, 32+len(creator)+8+len(payloadRef))
+	buf = append(buf, commitment[:]...)
+	buf = append(buf, creator...)
+	buf = append(buf, crypto.Uint64ToBytes(uint64(createdAt))...)
+	buf = append(buf, []byte(payloadRef)...)
+	return crypto.SHA3_256(buf)
+}
+
 func NewTask(t TaskType, creator, nonce, payload, meta []byte, payloadRef, modelRef, inputRef string, deadline time.Duration) (*Task, error) {
 	if err := crypto.ValidateCommitmentNonce(nonce); err != nil {
 		return nil, err
@@ -62,9 +72,9 @@ func NewTask(t TaskType, creator, nonce, payload, meta []byte, payloadRef, model
 	}
 	now := time.Now().Unix()
 	metaHash := crypto.Blake3_256(meta)
-	h := crypto.SHA3_256(append(commitment[:], append(append(creator, crypto.Uint64ToBytes(uint64(now))...), []byte(payloadRef)...)...))
+	id := ComputeID(commitment, creator, now, payloadRef)
 	return &Task{
-		ID: h, Type: t, Creator: creator, Nonce: nonce, Commitment: commitment,
+		ID: id, Type: t, Creator: creator, Nonce: nonce, Commitment: commitment,
 		PayloadRef: payloadRef, MetaHash: metaHash, ModelRef: modelRef, InputRef: inputRef,
 		CreatedAt: now, Deadline: now + int64(deadline.Seconds()), Status: StatusPending,
 	}, nil
