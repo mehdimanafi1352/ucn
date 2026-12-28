@@ -20,7 +20,7 @@ Status: **not ready for public testnet or mainnet**. The items below are protoco
 
 1. **Canonical fork choice and reorganization:** the current node accepts extensions of its canonical tip; complete cumulative-work fork choice and atomic ledger undo/replay are not implemented.
 2. **Multi-peer synchronization:** range sync, gap recovery, peer failover, and recovery across divergent peers remain incomplete.
-3. **Block time validation:** block timestamps are used by difficulty retargeting, but consensus does not yet enforce a deterministic parent-time/median-time rule and a bounded future-time policy.
+3. **Block time validation:** median-time-past and a two-hour future-drift bound are now enforced; multi-node clock-skew and restart tests are still required.
 4. **Emission schedule versus supply cap:** mainnet/staging parameters permit up to 550 UCN per block (50 base + 500 task bonuses). With a 210,000-block halving interval, the theoretical geometric emission is about 231 million UCN, while the ledger cap is 21 million. The current ledger rejects issuance above the cap rather than smoothly ending rewards; the reward schedule must be reconciled before mainnet.
 5. **Useful-computation verification:** validators currently recompute the full matrix multiplication. The configured spot-check count is not used by the block verifier, so the current implementation does not yet provide the intended lower-cost verifiable-computation validation.
 6. **Task network semantics:** task submissions are not yet propagated as a first-class P2P message, and creator authorization/payment semantics are not yet a complete network-wide task market. Auto-mining is explicitly random matrix work, not a client task.
