@@ -48,6 +48,18 @@ func NewWithLimits(maxItems int, maxBytes int64) *Pool {
 	}
 }
 
+func cloneTask(t *task.Task) *task.Task {
+	if t == nil {
+		return nil
+	}
+	out := *t
+	out.Creator = append([]byte(nil), t.Creator...)
+	out.Worker = append([]byte(nil), t.Worker...)
+	out.Nonce = append([]byte(nil), t.Nonce...)
+	out.Proof = append([]byte(nil), t.Proof...)
+	return &out
+}
+
 func taskMemorySize(t *task.Task) int64 {
 	if t == nil {
 		return 0
@@ -68,7 +80,8 @@ func (p *Pool) Add(t *task.Task) error {
 	if len(p.items) >= p.maxItems || size > p.maxBytes-p.currentSize {
 		return ErrFull
 	}
-	p.items[t.ID] = t
+	stored := cloneTask(t)
+	p.items[t.ID] = stored
 	p.sizes[t.ID] = size
 	p.currentSize += size
 	return nil
@@ -102,7 +115,7 @@ func (p *Pool) Claim(tp task.TaskType, worker []byte) (*task.Task, error) {
 		return nil, err
 	}
 	p.refreshSizeLocked(best)
-	return best, nil
+	return cloneTask(best), nil
 }
 
 func (p *Pool) refreshSizeLocked(t *task.Task) {
@@ -126,7 +139,7 @@ func (p *Pool) Expire(now int64) []*task.Task {
 		p.currentSize -= p.sizes[id]
 		delete(p.sizes, id)
 		delete(p.items, id)
-		expired = append(expired, t)
+		expired = append(expired, cloneTask(t))
 	}
 	return expired
 }
@@ -158,13 +171,13 @@ func (p *Pool) List() []*task.Task {
 	defer p.mu.Unlock()
 	out := make([]*task.Task, 0, len(p.items))
 	for _, t := range p.items {
-		out = append(out, t)
+		out = append(out, cloneTask(t))
 	}
 	return out
 }
 
 // Release returns a claimed task to Pending so another miner can claim it.
-func (p *Pool) Release(id [32]byte) {
+func (p *Pool) Release(id [32]byte) *task.Task {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if t, ok := p.items[id]; ok {
@@ -174,5 +187,7 @@ func (p *Pool) Release(id [32]byte) {
 		t.ResultRef = ""
 		t.Proof = nil
 		p.refreshSizeLocked(t)
+		return cloneTask(t)
 	}
+	return nil
 }
