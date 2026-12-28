@@ -187,10 +187,9 @@ func (n *Node) runMiner(ctx context.Context, rewardPub []byte, dim int) {
 			_ = n.store.PutTask(tk)
 			blk, err = m.MineWithTask(ctx, h+1, prev, tk, n.MempoolTransactions()...)
 			if err != nil {
-				n.pool.Release(tk.ID)
-				_ = n.store.PutTask(tk)
-			} else {
-				_ = n.store.PutTask(tk)
+				if released := n.pool.Release(tk.ID); released != nil {
+					_ = n.store.PutTask(released)
+				}
 			}
 		} else {
 			blk, err = m.MineOne(ctx, h+1, prev, dim, n.MempoolTransactions()...)
@@ -213,8 +212,9 @@ func (n *Node) runMiner(ctx context.Context, rewardPub []byte, dim int) {
 		if currentHeight != h || currentPrev != prev {
 			// The claimed order did not land in a block; make it available again.
 			if len(blk.Tasks) > 0 && blk.Tasks[0] != nil {
-				n.pool.Release(blk.Tasks[0].ID)
-				_ = n.store.PutTask(blk.Tasks[0])
+				if released := n.pool.Release(blk.Tasks[0].ID); released != nil {
+					_ = n.store.PutTask(released)
+				}
 			}
 			continue
 		}
@@ -223,8 +223,9 @@ func (n *Node) runMiner(ctx context.Context, rewardPub []byte, dim int) {
 		if err := n.SubmitBlock(ctx, blk); err != nil {
 			for _, tk := range blk.Tasks {
 				if tk != nil {
-					n.pool.Release(tk.ID)
-					_ = n.store.PutTask(tk)
+					if released := n.pool.Release(tk.ID); released != nil {
+						_ = n.store.PutTask(released)
+					}
 				}
 			}
 			log.Printf("[miner] SubmitBlock failed at height %d: %v", blk.Height, err)
