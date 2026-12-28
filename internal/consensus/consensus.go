@@ -430,6 +430,25 @@ func MeetsDifficulty(hash [32]byte, bits uint8) bool {
 	return true
 }
 
+func VerifyBlockCommitments(b *Block) error {
+	if b == nil {
+		return errors.New("consensus: nil block")
+	}
+	if merkleRoot(b.Tasks) != b.MerkleRoot {
+		return errors.New("consensus: stored task merkle root mismatch")
+	}
+	if transactionRoot(b.Transactions) != b.TxRoot {
+		return errors.New("consensus: stored transaction root mismatch")
+	}
+	if stateRoot(b.Tasks, b.TxRoot) != b.StateRoot {
+		return errors.New("consensus: stored state root mismatch")
+	}
+	if blockHash(b) != b.Hash {
+		return errors.New("consensus: stored block hash mismatch")
+	}
+	return nil
+}
+
 func HashBlock(b *Block) [32]byte { return blockHash(b) }
 
 func bytesEqual(a, b []byte) bool {
