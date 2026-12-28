@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"errors"
 	"math/big"
 	"path/filepath"
 	"testing"
@@ -178,5 +179,52 @@ func TestMintRejectsNilAmount(t *testing.T) {
 	kp, _ := crypto.GenerateMLDSA65KeyPair()
 	if err := l.Mint(kp.Public.Bytes(), nil); err != ErrZeroAmount {
 		t.Fatalf("nil mint amount: got %v, want %v", err, ErrZeroAmount)
+	}
+}
+
+
+func TestApplyBlockWithCommitRollsBackOnPersistenceFailure(t *testing.T) {
+	l, cleanup := newTestLedger(t)
+	defer cleanup()
+	from, _ := crypto.GenerateMLDSA65KeyPair()
+	to, _ := crypto.GenerateMLDSA65KeyPair()
+	miner, _ := crypto.GenerateMLDSA65KeyPair()
+	if err := l.Mint(from.Public.Bytes(), big.NewInt(1000)); err != nil {
+		t.Fatal(err)
+	}
+	tx := &Transaction{
+		ChainID: "ucn-testnet-1", TokenID: NativeTokenID,
+		From: AddressFromPubKey(from.Public.Bytes()), To: AddressFromPubKey(to.Public.Bytes()),
+		Amount: big.NewInt(100), Fee: big.NewInt(1), Nonce: 1,
+	}
+	if err := SignTransaction(from, tx); err != nil {
+		t.Fatal(err)
+	}
+	blockHash := [32]byte{9, 8, 7}
+	persistErr := errors.New("simulated block storage failure")
+	if err := l.ApplyBlockWithCommit(blockHash, []*Transaction{tx}, miner.Public.Bytes(), big.NewInt(50),
+		func(_ *badger.Txn) error { return persistErr }); !errors.Is(err, persistErr) {
+		t.Fatalf("expected persistence failure, got %v", err)
+	}
+	fromBal, _ := l.GetBalance(tx.From, NativeTokenID)
+	toBal, _ := l.GetBalance(tx.To, NativeTokenID)
+	minerBal, _ := l.GetBalance(AddressFromPubKey(miner.Public.Bytes()), NativeTokenID)
+	nonce, _ := l.GetNonce(tx.From)
+	if fromBal.Cmp(big.NewInt(1000)) != 0 || toBal.Sign() != 0 || minerBal.Sign() != 0 || nonce != 0 {
+		t.Fatalf("partial state committed: from=%s to=%s miner=%s nonce=%d", fromBal, toBal, minerBal, nonce)
+	}
+	persisted := false
+	if err := l.ApplyBlockWithCommit(blockHash, []*Transaction{tx}, miner.Public.Bytes(), big.NewInt(50),
+		func(_ *badger.Txn) error { persisted = true; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if !persisted {
+		t.Fatal("canonical block persistence callback was not invoked")
+	}
+	fromBal, _ = l.GetBalance(tx.From, NativeTokenID)
+	toBal, _ = l.GetBalance(tx.To, NativeTokenID)
+	minerBal, _ = l.GetBalance(AddressFromPubKey(miner.Public.Bytes()), NativeTokenID)
+	if fromBal.Cmp(big.NewInt(899)) != 0 || toBal.Cmp(big.NewInt(100)) != 0 || minerBal.Cmp(big.NewInt(51)) != 0 {
+		t.Fatalf("successful atomic commit mismatch: from=%s to=%s miner=%s", fromBal, toBal, minerBal)
 	}
 }
