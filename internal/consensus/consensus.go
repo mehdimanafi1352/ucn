@@ -39,7 +39,7 @@ type Params struct {
 
 var DefaultTestnetParams = Params{
 	BlockTimeSec:       10,
-	MatrixDimBase:      256,
+	MatrixDimBase:      128,
 	SpotChecks:         16,
 	MaxTasksPerBlk:     100,
 	BlockReward:        10,
@@ -47,7 +47,7 @@ var DefaultTestnetParams = Params{
 	HalvingInterval:    1000,
 	DifficultyInterval: 100,
 	MinDim:             64,
-	MaxDim:             2048,
+	MaxDim:             1024,
 	DifficultyBits:     8,
 }
 
