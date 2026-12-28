@@ -84,6 +84,10 @@ func TestVerifyTaskChecksCommittedIdentity(t *testing.T) {
 			mutate: func(tk *task.Task) { tk.Commitment[0] ^= 0xff },
 		},
 		{
+			name: "deadline",
+			mutate: func(tk *task.Task) { tk.Deadline++ },
+		},
+		{
 			name: "status",
 			mutate: func(tk *task.Task) { tk.Status = task.StatusPending },
 		},
