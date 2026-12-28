@@ -127,6 +127,26 @@ func VerifyTask(t *task.Task) error {
 	if t.Type != task.TaskTypeMatMul {
 		return fmt.Errorf("verify: unsupported task type %d", t.Type)
 	}
+	if t.Status != task.StatusVerified {
+		return fmt.Errorf("verify: task status %d, want verified", t.Status)
+	}
+	if t.CreatedAt <= 0 || t.Deadline < t.CreatedAt {
+		return fmt.Errorf("verify: invalid task timestamps")
+	}
+	if _, err := crypto.MLDSA65PublicKeyFromBytes(t.Creator); err != nil {
+		return fmt.Errorf("verify: invalid creator public key: %w", err)
+	}
+	payloadBytes := []byte(t.PayloadRef)
+	expectedCommitment, err := crypto.TaskCommitmentFromHashes(t.Nonce, crypto.Blake3_256(payloadBytes), t.MetaHash)
+	if err != nil {
+		return fmt.Errorf("verify: invalid commitment nonce: %w", err)
+	}
+	if expectedCommitment != t.Commitment {
+		return fmt.Errorf("verify: task commitment mismatch")
+	}
+	if expectedID := task.ComputeID(t.Commitment, t.Creator, t.CreatedAt, t.PayloadRef); expectedID != t.ID {
+		return fmt.Errorf("verify: task identifier mismatch")
+	}
 	var p matmulPayload
 	if err := json.Unmarshal([]byte(t.PayloadRef), &p); err != nil {
 		return fmt.Errorf("verify: parse payload: %w", err)
