@@ -68,8 +68,12 @@ func (n *Node) handleTaskSubmit(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		nonce, err = hex.DecodeString(stripHexPrefix(req.NonceHex))
-		if err != nil || len(nonce) < 16 {
-			http.Error(w, "nonce_hex must be >= 16 bytes", http.StatusBadRequest)
+		if err != nil {
+			http.Error(w, "bad nonce_hex", http.StatusBadRequest)
+			return
+		}
+		if err := crypto.ValidateCommitmentNonce(nonce); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
 	}
@@ -110,14 +114,19 @@ func (n *Node) handleTaskSubmit(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "bad meta_hex", http.StatusBadRequest)
 			return
 		}
+		if len(meta) > 64<<10 {
+			http.Error(w, "metadata exceeds the 64 KiB limit", http.StatusRequestEntityTooLarge)
+			return
+		}
 	}
-	deadline := time.Duration(req.DeadlineSec) * time.Second
-	if deadline <= 0 {
-		deadline = time.Hour
+	deadlineSeconds := req.DeadlineSec
+	if deadlineSeconds <= 0 {
+		deadlineSeconds = int64(time.Hour / time.Second)
 	}
-	if deadline > 24*time.Hour {
-		deadline = 24 * time.Hour
+	if deadlineSeconds > int64((24*time.Hour)/time.Second) {
+		deadlineSeconds = int64((24 * time.Hour) / time.Second)
 	}
+	deadline := time.Duration(deadlineSeconds) * time.Second
 	tk, err := task.NewTask(task.TaskTypeMatMul, creator, nonce, payload, meta, string(payload), "", "", deadline)
 	if err != nil {
 		http.Error(w, "create task: "+err.Error(), http.StatusBadRequest)
