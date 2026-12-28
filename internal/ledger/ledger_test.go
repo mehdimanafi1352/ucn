@@ -147,8 +147,8 @@ func TestApplyBlockRewardIsIdempotent(t *testing.T) {
 	if toBal.Cmp(big.NewInt(100)) != 0 {
 		t.Fatalf("receiver balance: %s", toBal)
 	}
-	if minerBal.Cmp(big.NewInt(50)) != 0 {
-		t.Fatalf("miner reward was duplicated: %s", minerBal)
+	if minerBal.Cmp(big.NewInt(51)) != 0 {
+		t.Fatalf("miner reward plus transaction fee: got %s, want 51", minerBal)
 	}
 }
 
