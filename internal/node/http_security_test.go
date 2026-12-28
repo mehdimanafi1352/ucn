@@ -39,3 +39,18 @@ func TestDecodeJSONBodyAcceptsSingleValue(t *testing.T) {
 		t.Fatal("decoded value was not populated")
 	}
 }
+
+func TestIsLoopbackRPCAddr(t *testing.T) {
+	allowed := []string{"127.0.0.1:8545", "localhost:8545", "[::1]:8545", "127.0.0.2:0"}
+	for _, addr := range allowed {
+		if !isLoopbackRPCAddr(addr) {
+			t.Errorf("%q should be accepted as loopback", addr)
+		}
+	}
+	denied := []string{"0.0.0.0:8545", ":8545", "192.168.1.10:8545", "[::]:8545", "invalid"}
+	for _, addr := range denied {
+		if isLoopbackRPCAddr(addr) {
+			t.Errorf("%q should not be accepted as loopback", addr)
+		}
+	}
+}
