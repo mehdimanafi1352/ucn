@@ -138,19 +138,23 @@ func Blake3_256(data []byte) [32]byte { return blake3.Sum256(data) }
 const domainCommitment = "UCN/v1/task-commitment"
 
 func TaskCommitment(nonce []byte, payload, meta []byte) ([32]byte, error) {
-    if len(nonce) < 16 {
-        return [32]byte{}, errors.New("commitment nonce must be at least 16 bytes")
-    }
-    ph := Blake3_256(payload)
-    mh := Blake3_256(meta)
-    h := sha3.New256()
-    h.Write([]byte(domainCommitment))
-    h.Write(nonce)
-    h.Write(ph[:])
-    h.Write(mh[:])
-    var out [32]byte
-    copy(out[:], h.Sum(nil))
-    return out, nil
+	return TaskCommitmentFromHashes(nonce, Blake3_256(payload), Blake3_256(meta))
+}
+
+// TaskCommitmentFromHashes verifies the commitment using the payload and
+// metadata hashes carried by a task, without requiring the original metadata.
+func TaskCommitmentFromHashes(nonce []byte, payloadHash, metaHash [32]byte) ([32]byte, error) {
+	if len(nonce) < 16 {
+		return [32]byte{}, errors.New("commitment nonce must be at least 16 bytes")
+	}
+	h := sha3.New256()
+	_, _ = h.Write([]byte(domainCommitment))
+	_, _ = h.Write(nonce)
+	_, _ = h.Write(payloadHash[:])
+	_, _ = h.Write(metaHash[:])
+	var out [32]byte
+	copy(out[:], h.Sum(nil))
+	return out, nil
 }
 
 func ValidateCommitmentNonce(nonce []byte) error {
