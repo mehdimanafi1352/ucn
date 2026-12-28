@@ -19,6 +19,8 @@ import (
 	"github.com/ucn/ucn/internal/crypto"
 )
 
+const MaxP2PMessageBytes = 8 << 20
+
 type Handler func(ctx context.Context, from peer.ID, env *Envelope)
 
 type HostConfig struct {
@@ -106,6 +108,9 @@ func (h *Host) SendTo(ctx context.Context, p peer.ID, env *Envelope) error {
 }
 
 func (h *Host) sendTo(ctx context.Context, p peer.ID, data []byte) error {
+	if len(data) == 0 || len(data) > MaxP2PMessageBytes {
+		return fmt.Errorf("p2p message size %d exceeds limit %d", len(data), MaxP2PMessageBytes)
+	}
 	s, err := h.H.NewStream(ctx, p, "/ucn/1.0.0")
 	if err != nil {
 		return err
@@ -133,7 +138,7 @@ func (h *Host) onStream(s network.Stream) {
 		return
 	}
 	n := int(hdr[0])<<24 | int(hdr[1])<<16 | int(hdr[2])<<8 | int(hdr[3])
-	if n <= 0 || n > 4*1024*1024 {
+	if n <= 0 || n > MaxP2PMessageBytes {
 		return
 	}
 	body := make([]byte, n)
