@@ -300,6 +300,15 @@ func (n *Node) applyBlock(b *consensus.Block) error {
 	if err := n.ledger.ApplyBlock(b.Hash, b.Transactions, b.RewardAddress, reward); err != nil {
 		return fmt.Errorf("apply ledger state: %w", err)
 	}
+	for _, tk := range b.Tasks {
+		if tk == nil {
+			continue
+		}
+		n.pool.Remove(tk.ID)
+		if err := n.store.PutTask(tk); err != nil {
+			log.Printf("[taskpool] persist completed task %x: %v", tk.ID[:4], err)
+		}
+	}
 	n.blocks = append(n.blocks, b)
 	const maxBlocksInMemory = 2100
 	if len(n.blocks) > maxBlocksInMemory {
@@ -527,6 +536,15 @@ func (n *Node) applyBlockLocked(b *consensus.Block) error {
 	reward := new(big.Int).SetUint64(b.Reward); reward.Mul(reward, new(big.Int).Exp(big.NewInt(10), big.NewInt(8), nil))
 	if err := n.ledger.ApplyBlock(b.Hash, b.Transactions, b.RewardAddress, reward); err != nil {
 		return fmt.Errorf("apply ledger state: %w", err)
+	}
+	for _, tk := range b.Tasks {
+		if tk == nil {
+			continue
+		}
+		n.pool.Remove(tk.ID)
+		if err := n.store.PutTask(tk); err != nil {
+			log.Printf("[taskpool] persist completed task %x: %v", tk.ID[:4], err)
+		}
 	}
 	n.blocks = append(n.blocks, b)
 	const maxBlocksInMemory = 2100
