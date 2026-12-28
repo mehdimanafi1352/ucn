@@ -51,6 +51,7 @@ func (n *Node) handleTaskSubmit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad json", http.StatusBadRequest)
 		return
 	}
+	n.expirePendingTasks()
 	if task.TaskType(req.Type) != task.TaskTypeMatMul {
 		http.Error(w, "only type=1 (MatMul) is supported", http.StatusNotImplemented)
 		return
@@ -172,6 +173,7 @@ func (n *Node) handleTaskList(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "method", http.StatusMethodNotAllowed)
 		return
 	}
+	n.expirePendingTasks()
 	tasks := n.pool.List()
 	type row struct {
 		ID        string `json:"id"`
