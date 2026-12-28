@@ -87,6 +87,7 @@ var (
 	ErrInvalidProofOfWork = errors.New("consensus: invalid proof of work")
 	ErrInvalidTimestamp  = errors.New("consensus: invalid block timestamp")
 	ErrFutureTimestamp   = errors.New("consensus: block timestamp too far in the future")
+	ErrBlockTooLarge     = errors.New("consensus: block exceeds maximum encoded size")
 	ErrInvalidTransaction = errors.New("consensus: invalid transaction")
 )
 
