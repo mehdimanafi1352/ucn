@@ -14,6 +14,7 @@ import (
 	"github.com/ucn/ucn/internal/crypto"
 	"github.com/ucn/ucn/internal/state"
 	"github.com/ucn/ucn/internal/task"
+	"github.com/ucn/ucn/internal/taskpool"
 )
 
 func (n *Node) serveTask(mux *http.ServeMux) {
@@ -122,7 +123,19 @@ func (n *Node) handleTaskSubmit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "create task: "+err.Error(), http.StatusBadRequest)
 		return
 	}
+	if err := n.pool.Add(tk); err != nil {
+		switch {
+		case errors.Is(err, taskpool.ErrDuplicate):
+			http.Error(w, "task already exists", http.StatusConflict)
+		case errors.Is(err, taskpool.ErrFull):
+			http.Error(w, "task queue is at capacity", http.StatusServiceUnavailable)
+		default:
+			http.Error(w, "invalid task", http.StatusBadRequest)
+		}
+		return
+	}
 	if err := n.store.PutTaskIfAbsent(tk); err != nil {
+		n.pool.Remove(tk.ID)
 		if errors.Is(err, state.ErrConflict) {
 			http.Error(w, "task already exists", http.StatusConflict)
 			return
@@ -130,7 +143,6 @@ func (n *Node) handleTaskSubmit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "persist task: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	n.pool.Add(tk)
 	writeJSON(w, 200, map[string]any{
 		"id":           hex.EncodeToString(tk.ID[:]),
 		"type":         tk.Type,
