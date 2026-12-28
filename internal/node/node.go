@@ -83,6 +83,7 @@ type Node struct {
 	mempoolMaxTxs   int
 	mempoolMaxBytes int64
 	mu              sync.Mutex
+	rpcWG           sync.WaitGroup
 	blocks       []*consensus.Block
 	height       uint64
 	prev         [32]byte
@@ -266,6 +267,7 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 
 func (n *Node) Start(ctx context.Context) error {
 	<-ctx.Done()
+	n.rpcWG.Wait()
 	var hostErr, dbErr error
 	if n.host != nil {
 		hostErr = n.host.Close()
