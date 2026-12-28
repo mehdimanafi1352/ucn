@@ -119,7 +119,9 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 			}
 			switch tk.Status {
 			case task.StatusPending:
-				n.pool.Add(tk)
+				if err := n.pool.Add(tk); err != nil {
+					log.Printf("[taskpool] restore task %x skipped: %v", tk.ID[:4], err)
+				}
 			case task.StatusAssigned, task.StatusCompleted:
 				tk.Status = task.StatusPending
 				tk.Worker = nil
@@ -130,7 +132,9 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 					log.Printf("[taskpool] reset task %x: %v", tk.ID[:4], err)
 					continue
 				}
-				n.pool.Add(tk)
+				if err := n.pool.Add(tk); err != nil {
+					log.Printf("[taskpool] restore task %x skipped: %v", tk.ID[:4], err)
+				}
 			}
 		}
 		log.Printf("[taskpool] restored %d pending orders", n.pool.Size())
