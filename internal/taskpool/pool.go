@@ -72,5 +72,8 @@ func (p *Pool) Release(id [32]byte) {
 	if t, ok := p.items[id]; ok {
 		t.Status = task.StatusPending
 		t.Worker = nil
+		t.ResultHash = [32]byte{}
+		t.ResultRef = ""
+		t.Proof = nil
 	}
 }
