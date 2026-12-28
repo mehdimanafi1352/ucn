@@ -171,6 +171,7 @@ func (n *Node) runMiner(ctx context.Context, rewardPub []byte, dim int) {
 			return
 		default:
 		}
+		n.expirePendingTasks()
 
 		// اگر ارتفاع > 0 است، یعنی قبلاً بلاکی ساخته شده. منتظر بمان تا شبکه پیش برود.
 		n.mu.Lock()
