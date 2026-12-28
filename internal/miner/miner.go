@@ -23,6 +23,14 @@ type Miner struct {
 	RewardPub []byte
 }
 
+func nextBlockTimestamp(p consensus.Params) int64 {
+	now := time.Now().Unix()
+	if now <= p.MedianTimePast {
+		return p.MedianTimePast + 1
+	}
+	return now
+}
+
 func (m *Miner) MineOne(ctx context.Context, height uint64, prevHash [32]byte, dim int, txs ...*ledger.Transaction) (*consensus.Block, error) {
 	n := dim
 	a := make([]uint32, n*n)
@@ -80,7 +88,7 @@ func (m *Miner) MineOne(ctx context.Context, height uint64, prevHash [32]byte, d
 		rewardPub = m.KP.Public.Bytes()
 	}
 	pr := consensus.Proposal{Producer: m.KP.Public.Bytes(), Tasks: []*task.Task{tk}, Dim: n, Transactions: txs, RewardAddress: rewardPub}
-	blk, err := consensus.BuildBlock(m.Params, height, prevHash, time.Now().Unix(), n, pr)
+	blk, err := consensus.BuildBlock(m.Params, height, prevHash, nextBlockTimestamp(m.Params), n, pr)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +154,7 @@ func (m *Miner) MineWithTask(ctx context.Context, height uint64, prevHash [32]by
 		Transactions:  txs,
 		RewardAddress: m.RewardPub,
 	}
-	blk, err := consensus.BuildBlock(m.Params, height, prevHash, time.Now().Unix(), dim, pr)
+	blk, err := consensus.BuildBlock(m.Params, height, prevHash, nextBlockTimestamp(m.Params), dim, pr)
 	if err != nil {
 		return nil, err
 	}
