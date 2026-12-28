@@ -508,26 +508,26 @@ func merkleRootHashes(hashes [][32]byte) [32]byte {
 	return level[0]
 }
 
+func taskLeafHash(t *task.Task) [32]byte {
+	if t == nil {
+		return crypto.SHA3_256([]byte("UCN/task-leaf/v2/nil"))
+	}
+	buf := make([]byte, 0, len("UCN/task-leaf/v2")+64)
+	buf = append(buf, []byte("UCN/task-leaf/v2")...)
+	buf = append(buf, t.ID[:]...)
+	buf = append(buf, t.ResultHash[:]...)
+	return crypto.SHA3_256(buf)
+}
+
 func merkleRoot(tasks []*task.Task) [32]byte {
 	if len(tasks) == 0 {
 		return [32]byte{}
 	}
 	level := make([][32]byte, len(tasks))
 	for i, t := range tasks {
-		level[i] = t.ID
+		level[i] = taskLeafHash(t)
 	}
-	for len(level) > 1 {
-		next := make([][32]byte, 0, (len(level)+1)/2)
-		for i := 0; i < len(level); i += 2 {
-			if i+1 == len(level) {
-				next = append(next, crypto.SHA3_256(append(level[i][:], level[i][:]...)))
-			} else {
-				next = append(next, crypto.SHA3_256(append(level[i][:], level[i+1][:]...)))
-			}
-		}
-		level = next
-	}
-	return level[0]
+	return merkleRootHashes(level)
 }
 
 func transactionRoot(txs []*ledger.Transaction) [32]byte {
@@ -544,9 +544,11 @@ func transactionRoot(txs []*ledger.Transaction) [32]byte {
 }
 
 func stateRoot(tasks []*task.Task, txRoot [32]byte) [32]byte {
-	buf := make([]byte, 0, len(tasks)*32+32)
+	buf := make([]byte, 0, len(tasks)*32+64)
+	buf = append(buf, []byte("UCN/state-root/v2")...)
 	for _, t := range tasks {
-		buf = append(buf, t.ID[:]...)
+		leaf := taskLeafHash(t)
+		buf = append(buf, leaf[:]...)
 	}
 	buf = append(buf, txRoot[:]...)
 	return crypto.SHA3_256(buf)
