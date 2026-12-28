@@ -210,6 +210,12 @@ func (n *Node) runMiner(ctx context.Context, rewardPub []byte, dim int) {
 
 		// ثبت بلاک
 		if err := n.SubmitBlock(ctx, blk); err != nil {
+			for _, tk := range blk.Tasks {
+				if tk != nil {
+					n.pool.Release(tk.ID)
+					_ = n.store.PutTask(tk)
+				}
+			}
 			log.Printf("[miner] SubmitBlock failed at height %d: %v", blk.Height, err)
 			select {
 			case <-ctx.Done():
