@@ -136,7 +136,7 @@ func GenerateSalt() ([]byte, error) {
 func Blake3_256(data []byte) [32]byte { return blake3.Sum256(data) }
 
 const (
-	domainCommitment = "UCN/v1/task-commitment"
+	domainCommitment = "UCN/v2/task-commitment"
 	MaxCommitmentNonceBytes = 64
 )
 
