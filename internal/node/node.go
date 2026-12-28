@@ -246,6 +246,14 @@ func (n *Node) paramsForHeight(height uint64) consensus.Params {
 	return p
 }
 
+func (n *Node) expirePendingTasks() {
+	for _, tk := range n.pool.Expire(time.Now().Unix()) {
+		if err := n.store.PutTask(tk); err != nil {
+			log.Printf("[taskpool] persist expired task %x: %v", tk.ID[:4], err)
+		}
+	}
+}
+
 func (n *Node) SubmitTransaction(ctx context.Context, tx *ledger.Transaction) error {
 	if err := ledger.ValidateTransaction(tx, n.cfg.ChainID); err != nil {
 		return fmt.Errorf("invalid tx: %w", err)
