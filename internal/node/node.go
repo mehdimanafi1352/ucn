@@ -240,6 +240,9 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 	n.prev = lastBlock.Hash
 	n.head = lastBlock.Hash
 	n.currentDim = lastBlock.Dim
+	for _, block := range n.blocks {
+		n.addToForkTree(block)
+	}
 	if lastHeight > 0 {
 		log.Printf("[chain] loaded %d recent blocks from disk, height=%d", len(n.blocks), n.height)
 	} else {
@@ -377,9 +380,14 @@ func (n *Node) SubmitBlock(ctx context.Context, b *consensus.Block) error {
 	if err != nil {
 		return err
 	}
-	if err := n.applyBlock(b); err != nil {
+	n.mu.Lock()
+	if err := n.applyBlockLocked(b); err != nil {
+		n.mu.Unlock()
 		return err
 	}
+	n.addToForkTree(b)
+	n.head = b.Hash
+	n.mu.Unlock()
 	n.host.Broadcast(ctx, env)
 	return nil
 }
