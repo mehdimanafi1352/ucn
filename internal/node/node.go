@@ -286,11 +286,11 @@ func (n *Node) SubmitBlock(ctx context.Context, b *consensus.Block) error {
 	if err := consensus.ValidateBlock(n.paramsForHeight(expectedH), b, expectedPrev, expectedH, b.Producer, n.cfg.ChainID); err != nil {
 		return err
 	}
-	if err := n.applyBlock(b); err != nil {
-		return err
-	}
 	env, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgBlock, b)
 	if err != nil {
+		return err
+	}
+	if err := n.applyBlock(b); err != nil {
 		return err
 	}
 	n.host.Broadcast(ctx, env)
