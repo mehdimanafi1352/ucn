@@ -135,7 +135,10 @@ func GenerateSalt() ([]byte, error) {
 
 func Blake3_256(data []byte) [32]byte { return blake3.Sum256(data) }
 
-const domainCommitment = "UCN/v1/task-commitment"
+const (
+	domainCommitment = "UCN/v1/task-commitment"
+	MaxCommitmentNonceBytes = 64
+)
 
 func TaskCommitment(nonce []byte, payload, meta []byte) ([32]byte, error) {
 	return TaskCommitmentFromHashes(nonce, Blake3_256(payload), Blake3_256(meta))
@@ -144,8 +147,8 @@ func TaskCommitment(nonce []byte, payload, meta []byte) ([32]byte, error) {
 // TaskCommitmentFromHashes verifies the commitment using the payload and
 // metadata hashes carried by a task, without requiring the original metadata.
 func TaskCommitmentFromHashes(nonce []byte, payloadHash, metaHash [32]byte) ([32]byte, error) {
-	if len(nonce) < 16 {
-		return [32]byte{}, errors.New("commitment nonce must be at least 16 bytes")
+	if err := ValidateCommitmentNonce(nonce); err != nil {
+		return [32]byte{}, err
 	}
 	h := sha3.New256()
 	_, _ = h.Write([]byte(domainCommitment))
@@ -158,10 +161,13 @@ func TaskCommitmentFromHashes(nonce []byte, payloadHash, metaHash [32]byte) ([32
 }
 
 func ValidateCommitmentNonce(nonce []byte) error {
-    if len(nonce) < 16 {
-        return errors.New("commitment nonce too short")
-    }
-    return nil
+	if len(nonce) < 16 {
+		return errors.New("commitment nonce too short")
+	}
+	if len(nonce) > MaxCommitmentNonceBytes {
+		return fmt.Errorf("commitment nonce too long: %d bytes (maximum %d)", len(nonce), MaxCommitmentNonceBytes)
+	}
+	return nil
 }
 
 func Uint64ToBytes(v uint64) []byte {
