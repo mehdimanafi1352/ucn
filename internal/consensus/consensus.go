@@ -51,6 +51,28 @@ var DefaultTestnetParams = Params{
 	DifficultyBits:     8,
 }
 
+func ValidateParams(p Params) error {
+	if p.BlockTimeSec <= 0 {
+		return errors.New("consensus: block time must be positive")
+	}
+	if p.HalvingInterval == 0 {
+		return errors.New("consensus: halving interval must be positive")
+	}
+	if p.DifficultyInterval == 0 {
+		return errors.New("consensus: difficulty interval must be positive")
+	}
+	if p.MinDim <= 0 || p.MaxDim < p.MinDim {
+		return errors.New("consensus: invalid dimension bounds")
+	}
+	if p.MatrixDimBase < p.MinDim || p.MatrixDimBase > p.MaxDim {
+		return errors.New("consensus: base dimension is outside configured bounds")
+	}
+	if p.MaxTasksPerBlk < 0 || p.SpotChecks < 0 {
+		return errors.New("consensus: negative task or spot-check limit")
+	}
+	return nil
+}
+
 type Block struct {
 	Height         uint64
 	PrevHash       [32]byte
@@ -93,6 +115,9 @@ var (
 )
 
 func RewardAt(p Params, height uint64, taskCount int) uint64 {
+	if p.HalvingInterval == 0 {
+		return 0
+	}
 	halvings := height / p.HalvingInterval
 	if halvings >= 64 {
 		return 0
@@ -188,6 +213,9 @@ func MedianTimePast(recentBlocks []*Block) int64 {
 }
 
 func BuildBlock(p Params, height uint64, prevHash [32]byte, timestamp int64, dim int, pr Proposal) (*Block, error) {
+	if err := ValidateParams(p); err != nil {
+		return nil, err
+	}
 	if len(pr.Tasks) == 0 && len(pr.Transactions) == 0 {
 		return nil, ErrNoValidTasks
 	}
