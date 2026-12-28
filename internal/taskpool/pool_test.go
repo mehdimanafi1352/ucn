@@ -139,6 +139,38 @@ func TestPoolExpireRemovesAndMarksPendingTasks(t *testing.T) {
 	}
 }
 
+func TestPoolReturnsIsolatedTaskCopies(t *testing.T) {
+	p := NewWithLimits(4, 1024)
+	original := testPoolTask(1, "payload")
+	original.Creator = []byte("creator")
+	if err := p.Add(original); err != nil {
+		t.Fatal(err)
+	}
+	listed := p.List()
+	if len(listed) != 1 {
+		t.Fatalf("got %d listed tasks, want 1", len(listed))
+	}
+	listed[0].Status = task.StatusVerified
+	listed[0].PayloadRef = "mutated"
+	listed[0].Creator[0] = 'X'
+
+	again := p.List()
+	if again[0].Status != task.StatusPending || again[0].PayloadRef != "payload" || string(again[0].Creator) != "creator" {
+		t.Fatal("List exposed mutable task state owned by the pool")
+	}
+
+	claimed, err := p.Claim(task.TaskTypeMatMul, []byte("worker"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	claimed.Status = task.StatusVerified
+	claimed.PayloadRef = "mutated again"
+	again = p.List()
+	if again[0].Status != task.StatusAssigned || again[0].PayloadRef != "payload" {
+		t.Fatal("Claim exposed mutable task state owned by the pool")
+	}
+}
+
 func TestPoolRejectsNilTask(t *testing.T) {
 	if err := New().Add(nil); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("got %v, want ErrInvalid", err)
