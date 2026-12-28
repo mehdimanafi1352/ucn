@@ -446,6 +446,11 @@ func VerifyBlockCommitments(b *Block) error {
 	if blockHash(b) != b.Hash {
 		return errors.New("consensus: stored block hash mismatch")
 	}
+	for _, tk := range b.Tasks {
+		if err := tk.VerifyIdentity(); err != nil {
+			return fmt.Errorf("consensus: stored task identity: %w", err)
+		}
+	}
 	return nil
 }
 
