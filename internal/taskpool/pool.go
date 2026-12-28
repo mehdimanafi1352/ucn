@@ -88,6 +88,11 @@ func (p *Pool) Claim(tp task.TaskType, worker []byte) (*task.Task, error) {
 	if best == nil {
 		return nil, ErrEmpty
 	}
+	oldSize := p.sizes[best.ID]
+	projectedSize := oldSize - int64(len(best.Worker)) + int64(len(worker))
+	if projectedSize > p.maxBytes-(p.currentSize-oldSize) {
+		return nil, ErrFull
+	}
 	if err := best.Assign(worker); err != nil {
 		return nil, err
 	}
