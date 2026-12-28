@@ -12,9 +12,9 @@ Status: **not ready for public testnet or mainnet**. The items below are protoco
 - Database corruption or an open failure no longer causes the node to silently initialize an empty replacement ledger.
 - Task admission is duplicate-safe and bounded by queue count and memory; expired tasks are removed without starving later work; request size, nonce size, metadata size, and deadline inputs are bounded.
 - The transaction mempool is bounded by count and bytes, stores isolated transaction copies, and relays only newly accepted transactions; accepted blocks are relayed across peers without duplicate gossip.
-- Encoded blocks have a 4 MiB consensus limit, transaction-count validation, and size-aware construction; P2P envelopes have an 8 MiB cap and inbound stream concurrency is bounded.
+- Encoded blocks have a 4 MiB consensus limit, transaction-count validation, and size-aware construction; task result hashes and transaction signatures are committed into block roots; P2P envelopes have an 8 MiB cap and inbound stream concurrency is bounded.
 - Genesis identity commits to all consensus parameters and protocol limits. Transaction, block, task-commitment, and P2P signature domains are versioned for protocol v2; task IDs bind task type and deadline.
-- Startup verifies a contiguous canonical block-key sequence with no fixed 100,000-height ceiling, checks recovered block links and hashes plus the stored genesis against the configured network, and opens P2P only after state recovery.
+- Startup verifies a contiguous canonical block-key sequence with no fixed 100,000-height ceiling, checks recovered block links, roots, task identities, producer signatures, and stored genesis against the configured network, and opens P2P only after state recovery.
 - The RPC listener refuses non-loopback binds; remote access must be provided through an authenticated reverse proxy.
 - P2P writes handle short writes; peer rate-limit state has a hard memory bound and stale-bucket eviction.
 - Wallet RPC rejects path traversal, validates request JSON, restricts read endpoints to GET, and disables response caching.
