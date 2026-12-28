@@ -46,6 +46,9 @@ export const api = {
   walletBalance: ()                       => req('GET',  '/wallet/balance'),
   walletTxs:     ()                       => req('GET',  '/wallet/transactions'),
   walletProof:   ()                       => req('GET',  '/wallet/proof'),
+  mineStatus:    ()                       => req('GET',  '/mine/status'),
+  mineStart:     (address, dim)           => req('POST', '/mine/start', { address, dim }),
+  mineStop:      ()                       => req('POST', '/mine/stop'),
   walletSend:    (to, amount, fee, nonce) => req('POST', '/wallet/send', { to, amount, fee, nonce }),
 }
 
