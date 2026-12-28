@@ -1,6 +1,7 @@
 package consensus
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -11,6 +12,11 @@ import (
 	"github.com/ucn/ucn/internal/ledger"
 	"github.com/ucn/ucn/internal/task"
 	"github.com/ucn/ucn/internal/verify"
+)
+
+const (
+	MaxBlockBytes = 4 << 20
+	MaxBlockSignatureBytes = 8 << 10
 )
 
 type Params struct {
@@ -212,15 +218,34 @@ func BuildBlock(p Params, height uint64, prevHash [32]byte, timestamp int64, dim
 	txs := append([]*ledger.Transaction(nil), pr.Transactions...)
 	b := &Block{
 		Height: height, PrevHash: prevHash, Timestamp: timestamp,
-		Producer: append([]byte(nil), pr.Producer...), Tasks: tasks, Dim: dim,
-		Reward: RewardAt(p, height, len(tasks)), Transactions: txs,
+		Producer: append([]byte(nil), pr.Producer...), Dim: dim,
 		DifficultyBits: p.DifficultyBits, RewardAddress: append([]byte(nil), pr.RewardAddress...),
 	}
-	b.MerkleRoot = merkleRoot(tasks)
-	b.TxRoot = transactionRoot(txs)
-	b.StateRoot = stateRoot(tasks, b.TxRoot)
-	b.Hash = blockHash(b)
-	return b, nil
+	for {
+		b.Tasks = tasks
+		b.Transactions = txs
+		b.Reward = RewardAt(p, height, len(tasks))
+		b.MerkleRoot = merkleRoot(tasks)
+		b.TxRoot = transactionRoot(txs)
+		b.StateRoot = stateRoot(tasks, b.TxRoot)
+		b.Hash = blockHash(b)
+		encoded, err := json.Marshal(b)
+		if err != nil {
+			return nil, fmt.Errorf("encode block: %w", err)
+		}
+		if len(encoded)+MaxBlockSignatureBytes <= MaxBlockBytes {
+			return b, nil
+		}
+		if len(txs) > 0 {
+			txs = txs[:len(txs)-1]
+			continue
+		}
+		if len(tasks) > 0 {
+			tasks = tasks[:len(tasks)-1]
+			continue
+		}
+		return nil, ErrBlockTooLarge
+	}
 }
 
 func SignBlock(kp *crypto.MLDSAKeyPair, b *Block) error {
@@ -229,6 +254,13 @@ func SignBlock(kp *crypto.MLDSAKeyPair, b *Block) error {
 		return err
 	}
 	b.Signature = sig
+	encoded, err := json.Marshal(b)
+	if err != nil {
+		return fmt.Errorf("encode signed block: %w", err)
+	}
+	if len(encoded) > MaxBlockBytes {
+		return ErrBlockTooLarge
+	}
 	return nil
 }
 
@@ -247,6 +279,13 @@ func ValidateBlock(p Params, b *Block, expectedPrev [32]byte, expectedHeight uin
 	}
 	if b.DifficultyBits != p.DifficultyBits {
 		return fmt.Errorf("unexpected difficulty: got %d want %d", b.DifficultyBits, p.DifficultyBits)
+	}
+	encodedBlock, err := json.Marshal(b)
+	if err != nil {
+		return fmt.Errorf("encode block: %w", err)
+	}
+	if len(encodedBlock) > MaxBlockBytes {
+		return ErrBlockTooLarge
 	}
 	if len(b.Transactions) > 1000 {
 		return fmt.Errorf("too many transactions")
