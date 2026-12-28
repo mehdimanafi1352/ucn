@@ -1,6 +1,7 @@
 package node
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -9,6 +10,8 @@ import (
 	"strings"
 	"time"
 )
+
+var ErrDatabaseQuarantined = errors.New("node database quarantined; manual recovery is required")
 
 func sanitizeBadgerDir(dbPath string) error {
 	entries, err := os.ReadDir(dbPath)
@@ -24,26 +27,32 @@ func sanitizeBadgerDir(dbPath string) error {
 		}
 		zero, err := isAllZeroFile(filepath.Join(dbPath, e.Name()))
 		if err != nil {
-			continue
+			return fmt.Errorf("inspect database file %q: %w", e.Name(), err)
 		}
 		if zero {
-			log.Printf("[recovery] corrupt SST detected: %s - quarantining DB", e.Name())
-			return quarantineBadgerDir(dbPath)
+			qpath, err := quarantineBadgerDir(dbPath)
+			if err != nil {
+				return fmt.Errorf("corrupt SST %q detected and database quarantine failed: %w", e.Name(), err)
+			}
+			return fmt.Errorf("%w: %s (corrupt SST: %s)", ErrDatabaseQuarantined, qpath, e.Name())
 		}
 	}
 	return nil
 }
 
-func quarantineBadgerDir(dbPath string) error {
+func quarantineBadgerDir(dbPath string) (string, error) {
 	if _, err := os.Stat(dbPath); err != nil {
-		return nil
+		if os.IsNotExist(err) {
+			return "", nil
+		}
+		return "", err
 	}
-	qpath := fmt.Sprintf("%s.corrupted_%d", dbPath, time.Now().Unix())
+	qpath := fmt.Sprintf("%s.corrupted_%d", dbPath, time.Now().UnixNano())
 	if err := os.Rename(dbPath, qpath); err != nil {
-		return err
+		return "", err
 	}
-	log.Printf("[recovery] DB quarantined to %s - starting fresh", qpath)
-	return nil
+	log.Printf("[recovery] DB quarantined to %s; node startup must stop for manual recovery", qpath)
+	return qpath, nil
 }
 
 func isAllZeroFile(path string) (bool, error) {
