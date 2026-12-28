@@ -140,3 +140,21 @@ func TestVerifyBlockCommitmentsDetectsMutatedTransactionSignature(t *testing.T) 
 		t.Fatal("mutated transaction signature passed stored block integrity verification")
 	}
 }
+
+func TestBuildBlockCapsTransactionsWithoutRejectingLargerMempool(t *testing.T) {
+	params := Params{
+		BlockReward: 10, HalvingInterval: 1000, MaxTasksPerBlk: 10,
+		MinDim: 64, MaxDim: 1024, DifficultyBits: 0,
+	}
+	txs := make([]*ledger.Transaction, MaxTransactionsPerBlock+1)
+	for i := range txs {
+		txs[i] = blockSizeTestTx("ucn-testnet-1", uint64(i+1))
+	}
+	block, err := BuildBlock(params, 1, [32]byte{1}, 1, 64, Proposal{Transactions: txs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(block.Transactions) != MaxTransactionsPerBlock {
+		t.Fatalf("included %d transactions, want %d", len(block.Transactions), MaxTransactionsPerBlock)
+	}
+}
