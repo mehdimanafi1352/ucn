@@ -106,4 +106,9 @@ func TestVerifyBlockCommitmentsDetectsMutatedTaskPayload(t *testing.T) {
 	if err := VerifyBlockCommitments(block); err == nil {
 		t.Fatal("mutated task payload passed stored block integrity verification")
 	}
+	tk.PayloadRef = string(payload)
+	tk.ResultHash[0] ^= 0xff
+	if err := VerifyBlockCommitments(block); err == nil {
+		t.Fatal("mutated task result hash passed stored block integrity verification")
+	}
 }
