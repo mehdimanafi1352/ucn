@@ -115,22 +115,25 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open state database %q: %w; automatic empty-database recovery is disabled to protect ledger state", dbPath, err)
 	}
-	host, err := p2p.NewHost(ctx, p2p.HostConfig{ListenAddrs: cfg.ListenAddrs, Identity: cfg.Identity, IdentityPath: cfg.IdentityPath})
-	if err != nil {
-		_ = db.Close()
-		return nil, err
-	}
+	dbOpen := true
+	defer func() {
+		if dbOpen {
+			_ = db.Close()
+		}
+	}()
 	store := state.NewStore(db)
 	cpStore := checkpoint.NewStore(db)
 
 	l := ledger.New(cfg.ChainID, db)
-	_ = l.RegisterToken(ledger.TokenMeta{
+	if err := l.RegisterToken(ledger.TokenMeta{
 		ID: ledger.NativeTokenID, Symbol: "UCN", Name: "UCN", Decimals: 8, Supply: ledger.MaxSupply.String(),
-	})
+	}); err != nil {
+		return nil, fmt.Errorf("register native token: %w", err)
+	}
 
 	n := &Node{
 		cfg:          cfg,
-		host:         host,
+		host:         nil,
 		ledger:       l,
 		pool:         taskpool.New(),
 		db:           db,
@@ -183,11 +186,6 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 		log.Printf("[taskpool] restored %d pending orders", n.pool.Size())
 	}
 
-	host.Register(p2p.MsgTx, n.onTx)
-	host.Register(p2p.MsgBlock, n.onBlock)
-	host.Register(p2p.MsgGetBlk, n.onGetBlk)
-	host.Register(p2p.MsgBlkResp, n.onBlkResp)
-
 	gen, err := genesis.NetworkByChainID(cfg.ChainID)
 	if err != nil {
 		return nil, err
@@ -197,17 +195,22 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 		return nil, fmt.Errorf("genesis validation failed: %w", err)
 	}
 
-	// ─── Load blocks from disk ───
-	if _, err := n.store.GetBlock(0); err != nil {
-		_ = n.store.PutBlock(genBlock)
-	}
-
-	var lastHeight uint64 = 0
-	for h := uint64(0); h < 100000; h++ {
-		if _, err := n.store.GetBlock(h); err != nil {
-			break
+	// ─── Load and verify the persisted canonical sequence ───
+	lastHeight, err := n.store.LatestCanonicalHeight()
+	if errors.Is(err, state.ErrNotFound) {
+		if err := n.store.PutBlock(genBlock); err != nil {
+			return nil, fmt.Errorf("persist genesis block: %w", err)
 		}
-		lastHeight = h
+		lastHeight = 0
+	} else if err != nil {
+		return nil, fmt.Errorf("verify persisted canonical block sequence: %w", err)
+	}
+	storedGenesis, err := n.store.GetBlock(0)
+	if err != nil {
+		return nil, fmt.Errorf("read persisted genesis block: %w", err)
+	}
+	if err := genesis.ValidateGenesis(gen, storedGenesis); err != nil {
+		return nil, fmt.Errorf("persisted genesis does not match configured chain: %w", err)
 	}
 
 	startH := uint64(0)
@@ -221,29 +224,40 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 	if lastHeight+1 > historyWindow {
 		startH = lastHeight - historyWindow + 1
 	}
-	for h := startH; h <= lastHeight; h++ {
+	for h := startH; ; h++ {
 		b, err := n.store.GetBlock(h)
 		if err != nil {
-			continue
+			return nil, fmt.Errorf("load canonical block %d: %w", h, err)
 		}
 		n.blocks = append(n.blocks, b)
+		if h == lastHeight {
+			break
+		}
 	}
 
+	lastBlock := n.blocks[len(n.blocks)-1]
+	n.height = lastHeight
+	n.prev = lastBlock.Hash
+	n.head = lastBlock.Hash
+	n.currentDim = lastBlock.Dim
 	if lastHeight > 0 {
-		lastBlock, _ := n.store.GetBlock(lastHeight)
-		n.height = lastHeight
-		n.prev = lastBlock.Hash
-		n.currentDim = lastBlock.Dim
-		log.Printf("[chain] loaded %d blocks from disk, height=%d", len(n.blocks), n.height)
+		log.Printf("[chain] loaded %d recent blocks from disk, height=%d", len(n.blocks), n.height)
 	} else {
-		n.blocks = []*consensus.Block{genBlock}
-		n.height = 0
-		n.prev = genBlock.Hash
-		n.currentDim = genBlock.Dim
 		log.Printf("[chain] starting from genesis (height=0)")
 	}
 
+	host, err := p2p.NewHost(ctx, p2p.HostConfig{ListenAddrs: cfg.ListenAddrs, Identity: cfg.Identity, IdentityPath: cfg.IdentityPath})
+	if err != nil {
+		return nil, err
+	}
+	n.host = host
+	host.Register(p2p.MsgTx, n.onTx)
+	host.Register(p2p.MsgBlock, n.onBlock)
+	host.Register(p2p.MsgGetBlk, n.onGetBlk)
+	host.Register(p2p.MsgBlkResp, n.onBlkResp)
+
 	log.Printf("[chain] genesis hash=%s chain=%s (validated)", genesis.HashHex(genBlock), cfg.ChainID)
+	dbOpen = false
 	return n, nil
 }
 
