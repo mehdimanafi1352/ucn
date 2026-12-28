@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - work/ucn-ui-and-core-fixes
+      - work/ucn-atomic-state-hardening
   pull_request:
     branches:
       - main
