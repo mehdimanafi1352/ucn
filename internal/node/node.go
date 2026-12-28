@@ -63,27 +63,21 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 	if cfg.Params.HalvingInterval == 0 || cfg.Params.MaxTasksPerBlk <= 0 || cfg.Params.BlockTimeSec <= 0 {
 		return nil, fmt.Errorf("invalid consensus parameters")
 	}
-	host, err := p2p.NewHost(ctx, p2p.HostConfig{ListenAddrs: cfg.ListenAddrs, Identity: cfg.Identity, IdentityPath: cfg.IdentityPath})
-	if err != nil {
-		return nil, err
-	}
-
 	dbPath := cfg.DBPath
 	if dbPath == "" {
 		dbPath = "node.db"
 	}
 	if err := sanitizeBadgerDir(dbPath); err != nil {
-		log.Printf("[recovery] sanitize warning: %v", err)
+		return nil, fmt.Errorf("database integrity preflight failed; refusing to start with replacement state: %w", err)
 	}
 	db, err := badger.Open(badger.DefaultOptions(dbPath).WithLogger(nil).WithSyncWrites(true))
 	if err != nil {
-		if qerr := quarantineBadgerDir(dbPath); qerr != nil {
-			return nil, fmt.Errorf("open state db: %w (quarantine failed: %v)", err, qerr)
-		}
-		db, err = badger.Open(badger.DefaultOptions(dbPath).WithLogger(nil).WithSyncWrites(true))
-		if err != nil {
-			return nil, fmt.Errorf("open state db after quarantine: %w", err)
-		}
+		return nil, fmt.Errorf("open state database %q: %w; automatic empty-database recovery is disabled to protect ledger state", dbPath, err)
+	}
+	host, err := p2p.NewHost(ctx, p2p.HostConfig{ListenAddrs: cfg.ListenAddrs, Identity: cfg.Identity, IdentityPath: cfg.IdentityPath})
+	if err != nil {
+		_ = db.Close()
+		return nil, err
 	}
 	store := state.NewStore(db)
 	cpStore := checkpoint.NewStore(db)
