@@ -194,6 +194,15 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 	if err != nil {
 		return nil, err
 	}
+	providedParams := cfg.Params
+	providedParams.MedianTimePast = 0
+	if providedParams != (consensus.Params{}) && providedParams != gen.Params {
+		return nil, fmt.Errorf("node consensus parameters do not match the selected genesis network")
+	}
+	cfg.Params = gen.Params
+	if err := consensus.ValidateParams(cfg.Params); err != nil {
+		return nil, fmt.Errorf("invalid network consensus parameters: %w", err)
+	}
 	genBlock := genesis.BuildGenesis(gen)
 	if err := genesis.ValidateGenesis(gen, genBlock); err != nil {
 		return nil, fmt.Errorf("genesis validation failed: %w", err)
