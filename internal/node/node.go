@@ -497,7 +497,6 @@ func (n *Node) MempoolTransactions() []*ledger.Transaction {
 }
 
 func (n *Node) onTx(ctx context.Context, from peer.ID, env *p2p.Envelope) {
-	_ = ctx
 	var tx ledger.Transaction
 	if err := json.Unmarshal(env.Payload, &tx); err != nil {
 		log.Printf("[p2p] bad tx: %v", err)
@@ -512,9 +511,16 @@ func (n *Node) onTx(ctx context.Context, from peer.ID, env *p2p.Envelope) {
 		log.Printf("[p2p] transaction admission from %s failed: %v", from.ShortString(), err)
 		return
 	}
-	if accepted {
-		log.Printf("[p2p] accepted tx from %s nonce=%d", from.ShortString(), tx.Nonce)
+	if !accepted {
+		return
 	}
+	log.Printf("[p2p] accepted tx from %s nonce=%d", from.ShortString(), tx.Nonce)
+	relay, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgTx, &tx)
+	if err != nil {
+		log.Printf("[p2p] transaction relay encoding failed: %v", err)
+		return
+	}
+	n.host.Broadcast(ctx, relay)
 }
 
 func (n *Node) onBlock(ctx context.Context, from peer.ID, env *p2p.Envelope) {
