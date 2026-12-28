@@ -173,9 +173,13 @@ func (n *Node) runMiner(ctx context.Context, rewardPub []byte, dim int) {
 		var blk *consensus.Block
 		var err error
 		if tk, cerr := n.pool.Claim(task.TaskTypeMatMul, n.cfg.Identity.Public.Bytes()); cerr == nil {
+			_ = n.store.PutTask(tk)
 			blk, err = m.MineWithTask(ctx, h+1, prev, tk, n.MempoolTransactions()...)
 			if err != nil {
 				n.pool.Release(tk.ID)
+				_ = n.store.PutTask(tk)
+			} else {
+				_ = n.store.PutTask(tk)
 			}
 		} else {
 			blk, err = m.MineOne(ctx, h+1, prev, dim, n.MempoolTransactions()...)
@@ -196,6 +200,11 @@ func (n *Node) runMiner(ctx context.Context, rewardPub []byte, dim int) {
 		n.mu.Unlock()
 
 		if currentHeight != h || currentPrev != prev {
+			// The claimed order did not land in a block; make it available again.
+			if len(blk.Tasks) > 0 && blk.Tasks[0] != nil {
+				n.pool.Release(blk.Tasks[0].ID)
+				_ = n.store.PutTask(blk.Tasks[0])
+			}
 			continue
 		}
 
