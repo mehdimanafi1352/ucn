@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/dgraph-io/badger/v4"
 	"github.com/ucn/ucn/internal/consensus"
@@ -117,6 +118,40 @@ func (s *Store) PutBlockTxn(txn *badger.Txn, b *consensus.Block) error {
 		return err
 	}
 	return txn.Set(blockKey(b.Height), data)
+}
+
+// LatestCanonicalHeight verifies that persisted canonical block keys form
+// a contiguous sequence beginning at genesis and returns the last height.
+func (s *Store) LatestCanonicalHeight() (uint64, error) {
+	var last uint64
+	err := s.db.View(func(txn *badger.Txn) error {
+		opts := badger.DefaultIteratorOptions
+		opts.Prefix = []byte(prefixBlock)
+		it := txn.NewIterator(opts)
+		defer it.Close()
+
+		var expected uint64
+		found := false
+		for it.Seek([]byte(prefixBlock)); it.ValidForPrefix([]byte(prefixBlock)); it.Next() {
+			key := it.Item().KeyCopy(nil)
+			suffix := string(key[len(prefixBlock):])
+			height, err := strconv.ParseUint(suffix, 10, 64)
+			if err != nil {
+				return fmt.Errorf("invalid canonical block key %q: %w", key, err)
+			}
+			if height != expected {
+				return fmt.Errorf("canonical block sequence gap: found height %d, expected %d", height, expected)
+			}
+			found = true
+			last = height
+			expected++
+		}
+		if !found {
+			return ErrNotFound
+		}
+		return nil
+	})
+	return last, err
 }
 
 func (s *Store) GetBlock(h uint64) (*consensus.Block, error) {
