@@ -26,7 +26,8 @@ func blockSizeTestTx(chainID string, nonce uint64) *ledger.Transaction {
 
 func TestBuildBlockTrimsTransactionsToEncodedSize(t *testing.T) {
 	params := Params{
-		BlockReward: 10, RewardPerTask: 1, HalvingInterval: 1000,
+		BlockTimeSec: 10, MatrixDimBase: 128, SpotChecks: 16,
+		BlockReward: 10, RewardPerTask: 1, HalvingInterval: 1000, DifficultyInterval: 100,
 		MaxTasksPerBlk: 100, MinDim: 64, MaxDim: 1024, DifficultyBits: 0,
 	}
 	txs := make([]*ledger.Transaction, 1000)
@@ -52,7 +53,11 @@ func TestBuildBlockTrimsTransactionsToEncodedSize(t *testing.T) {
 }
 
 func TestBuildBlockRejectsSingleOversizedTransaction(t *testing.T) {
-	params := Params{MaxTasksPerBlk: 10, DifficultyBits: 0}
+	params := Params{
+		BlockTimeSec: 10, MatrixDimBase: 64, SpotChecks: 1,
+		BlockReward: 1, HalvingInterval: 1000, DifficultyInterval: 100,
+		MaxTasksPerBlk: 10, MinDim: 64, MaxDim: 64, DifficultyBits: 0,
+	}
 	_, err := BuildBlock(params, 1, [32]byte{1}, 1, 64, Proposal{
 		Transactions: []*ledger.Transaction{blockSizeTestTx(strings.Repeat("x", MaxBlockBytes+1), 1)},
 	})
@@ -143,8 +148,9 @@ func TestVerifyBlockCommitmentsDetectsMutatedTransactionSignature(t *testing.T) 
 
 func TestBuildBlockCapsTransactionsWithoutRejectingLargerMempool(t *testing.T) {
 	params := Params{
-		BlockReward: 10, HalvingInterval: 1000, MaxTasksPerBlk: 10,
-		MinDim: 64, MaxDim: 1024, DifficultyBits: 0,
+		BlockTimeSec: 10, MatrixDimBase: 64, SpotChecks: 1,
+		BlockReward: 10, HalvingInterval: 1000, DifficultyInterval: 100,
+		MaxTasksPerBlk: 10, MinDim: 64, MaxDim: 1024, DifficultyBits: 0,
 	}
 	txs := make([]*ledger.Transaction, MaxTransactionsPerBlock+1)
 	for i := range txs {
