@@ -112,3 +112,31 @@ func TestVerifyBlockCommitmentsDetectsMutatedTaskPayload(t *testing.T) {
 		t.Fatal("mutated task result hash passed stored block integrity verification")
 	}
 }
+
+func TestVerifyBlockCommitmentsDetectsMutatedTransactionSignature(t *testing.T) {
+	kp, err := crypto.GenerateMLDSA65KeyPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx := blockSizeTestTx("ucn-testnet-1", 1)
+	block := &Block{
+		Height: 1, PrevHash: [32]byte{1}, Timestamp: 2,
+		Producer: kp.Public.Bytes(), Transactions: []*ledger.Transaction{tx},
+		Dim: 64, Reward: 1, DifficultyBits: 0, RewardAddress: kp.Public.Bytes(),
+	}
+	block.MerkleRoot = merkleRoot(nil)
+	block.TxRoot = transactionRoot(block.Transactions)
+	block.StateRoot = stateRoot(nil, block.TxRoot)
+	block.Hash = blockHash(block)
+	if err := SignBlock(kp, block); err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyBlockCommitments(block); err != nil {
+		t.Fatalf("valid stored transaction commitment rejected: %v", err)
+	}
+
+	tx.Signature[0] ^= 0xff
+	if err := VerifyBlockCommitments(block); err == nil {
+		t.Fatal("mutated transaction signature passed stored block integrity verification")
+	}
+}
