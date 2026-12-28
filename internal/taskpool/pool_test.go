@@ -131,8 +131,8 @@ func TestPoolExpireRemovesAndMarksPendingTasks(t *testing.T) {
 	if len(got) != 1 || got[0].ID != expired.ID {
 		t.Fatalf("expired tasks = %v, want only %x", got, expired.ID[:4])
 	}
-	if expired.Status != task.StatusExpired {
-		t.Fatalf("expired task status = %d, want %d", expired.Status, task.StatusExpired)
+	if got[0].Status != task.StatusExpired {
+		t.Fatalf("expired task status = %d, want %d", got[0].Status, task.StatusExpired)
 	}
 	if p.Size() != 1 || p.MemorySize() != int64(len("valid")) {
 		t.Fatalf("pool after expiry: count=%d bytes=%d", p.Size(), p.MemorySize())
