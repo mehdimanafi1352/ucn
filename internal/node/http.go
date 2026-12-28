@@ -73,7 +73,22 @@ func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any, maxBytes in
 	return nil
 }
 
+func isLoopbackRPCAddr(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil || host == "" {
+		return false
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
 func (n *Node) StartRPC(ctx context.Context, addr string) error {
+	if !isLoopbackRPCAddr(addr) {
+		return fmt.Errorf("RPC must bind to loopback; expose it only through an authenticated reverse proxy")
+	}
 	mux := http.NewServeMux()
 	n.serveMine(mux)
 	n.serveTask(mux)
