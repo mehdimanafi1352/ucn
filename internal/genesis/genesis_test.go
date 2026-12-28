@@ -1,6 +1,10 @@
 package genesis
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/ucn/ucn/internal/consensus"
+)
 
 func TestTestnetCheckpoint(t *testing.T) {
 	b := BuildGenesis(Testnet)
