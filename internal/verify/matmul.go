@@ -144,7 +144,7 @@ func VerifyTask(t *task.Task) error {
 	if expectedCommitment != t.Commitment {
 		return fmt.Errorf("verify: task commitment mismatch")
 	}
-	if expectedID := task.ComputeID(t.Type, t.Commitment, t.Creator, t.CreatedAt, t.Deadline, t.PayloadRef); expectedID != t.ID {
+	if expectedID := task.ComputeID(t.Type, t.Commitment, t.Creator, t.CreatedAt, t.Deadline, t.PayloadRef, t.ModelRef, t.InputRef); expectedID != t.ID {
 		return fmt.Errorf("verify: task identifier mismatch")
 	}
 	var p matmulPayload
