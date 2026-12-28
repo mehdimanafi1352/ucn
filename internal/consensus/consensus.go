@@ -15,8 +15,11 @@ import (
 )
 
 const (
+	ConsensusProtocolVersion uint32 = 2
 	MaxBlockBytes = 4 << 20
 	MaxBlockSignatureBytes = 8 << 10
+	MaxTransactionsPerBlock = 1000
+	MedianTimePastWindow = 11
 )
 
 type Params struct {
@@ -165,7 +168,7 @@ func MedianTimePast(recentBlocks []*Block) int64 {
 	if len(recentBlocks) == 0 {
 		return 0
 	}
-	start := len(recentBlocks) - 11
+	start := len(recentBlocks) - MedianTimePastWindow
 	if start < 0 {
 		start = 0
 	}
@@ -186,7 +189,7 @@ func BuildBlock(p Params, height uint64, prevHash [32]byte, timestamp int64, dim
 	if len(pr.Tasks) == 0 && len(pr.Transactions) == 0 {
 		return nil, ErrNoValidTasks
 	}
-	if len(pr.Transactions) > 1000 {
+	if len(pr.Transactions) > MaxTransactionsPerBlock {
 		return nil, fmt.Errorf("too many transactions")
 	}
 	for i, tx := range pr.Transactions {
@@ -321,6 +324,9 @@ func ValidateBlock(p Params, b *Block, expectedPrev [32]byte, expectedHeight uin
 	}
 	if b.DifficultyBits != p.DifficultyBits {
 		return fmt.Errorf("unexpected difficulty: got %d want %d", b.DifficultyBits, p.DifficultyBits)
+	}
+	if len(b.Transactions) > MaxTransactionsPerBlock {
+		return fmt.Errorf("too many transactions: got %d maximum %d", len(b.Transactions), MaxTransactionsPerBlock)
 	}
 	encodedBlock, err := json.Marshal(b)
 	if err != nil {
