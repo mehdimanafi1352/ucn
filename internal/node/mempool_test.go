@@ -77,3 +77,16 @@ func TestCloneTransactionDeepCopiesMutableFields(t *testing.T) {
 		t.Fatal("slice mutation leaked into cloned transaction")
 	}
 }
+
+func TestMempoolRejectsConflictingSenderNonce(t *testing.T) {
+	n := &Node{mempoolMaxTxs: 10, mempoolMaxBytes: 1 << 20}
+	first := mempoolTestTx(7, 9)
+	if accepted, err := n.addMempoolTransaction(first); err != nil || !accepted {
+		t.Fatalf("first transaction accepted=%v err=%v", accepted, err)
+	}
+	conflict := mempoolTestTx(7, 9)
+	conflict.Amount = big.NewInt(3)
+	if accepted, err := n.addMempoolTransaction(conflict); accepted || !errors.Is(err, ErrMempoolNonceConflict) {
+		t.Fatalf("conflicting transaction accepted=%v err=%v", accepted, err)
+	}
+}
