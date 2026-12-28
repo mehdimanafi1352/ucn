@@ -1,9 +1,14 @@
 name: Verify UCN
 
+concurrency:
+  group: ucn-verification-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
       - work/ucn-ui-and-core-fixes
+      - work/ucn-atomic-state-hardening
   pull_request:
     branches:
       - main
@@ -21,6 +26,9 @@ jobs:
       - name: Install UI dependencies
         working-directory: ui
         run: npm ci
+      - name: Audit UI dependencies
+        working-directory: ui
+        run: npm audit --audit-level=moderate
       - name: Build UI
         working-directory: ui
         run: npm run build
@@ -35,5 +43,32 @@ jobs:
           cache: true
       - name: Test Go packages
         run: go test ./...
+      - name: Vet Go packages
+        run: go vet ./...
+      - name: Race-enabled Go tests
+        run: go test -race ./...
       - name: Build node
         run: go build ./cmd/ucnd
+
+  windows-build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Test Go packages on Windows
+        env:
+          CGO_ENABLED: 0
+        run: go test ./...
+      - name: Build Windows node executable
+        env:
+          CGO_ENABLED: 0
+        run: go build -trimpath -ldflags="-s -w" -o ucn.exe ./cmd/ucnd
+      - name: Upload Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: ucn-windows-amd64
+          path: ucn.exe
+          if-no-files-found: error

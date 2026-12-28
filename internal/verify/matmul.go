@@ -121,11 +121,8 @@ type matmulPayload struct {
 }
 
 func VerifyTask(t *task.Task) error {
-	if t == nil {
-		return fmt.Errorf("verify: nil task")
-	}
-	if t.Type != task.TaskTypeMatMul {
-		return fmt.Errorf("verify: unsupported task type %d", t.Type)
+	if err := t.VerifyIdentity(); err != nil {
+		return fmt.Errorf("verify: task identity: %w", err)
 	}
 	var p matmulPayload
 	if err := json.Unmarshal([]byte(t.PayloadRef), &p); err != nil {

@@ -23,6 +23,14 @@ type Miner struct {
 	RewardPub []byte
 }
 
+func nextBlockTimestamp(p consensus.Params) int64 {
+	now := time.Now().Unix()
+	if now <= p.MedianTimePast {
+		return p.MedianTimePast + 1
+	}
+	return now
+}
+
 func (m *Miner) MineOne(ctx context.Context, height uint64, prevHash [32]byte, dim int, txs ...*ledger.Transaction) (*consensus.Block, error) {
 	n := dim
 	a := make([]uint32, n*n)
@@ -61,7 +69,7 @@ func (m *Miner) MineOne(ctx context.Context, height uint64, prevHash [32]byte, d
 		A []uint32 `json:"a"`
 		B []uint32 `json:"b"`
 	}{a, b})
-	tk, err := task.NewTask(task.TaskTypeMatMul, m.KP.Public.Bytes(), nonce, []byte("auto"), meta, string(payloadJSON), "", "", time.Minute)
+	tk, err := task.NewTask(task.TaskTypeMatMul, m.KP.Public.Bytes(), nonce, payloadJSON, meta, string(payloadJSON), "", "", time.Minute)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +88,7 @@ func (m *Miner) MineOne(ctx context.Context, height uint64, prevHash [32]byte, d
 		rewardPub = m.KP.Public.Bytes()
 	}
 	pr := consensus.Proposal{Producer: m.KP.Public.Bytes(), Tasks: []*task.Task{tk}, Dim: n, Transactions: txs, RewardAddress: rewardPub}
-	blk, err := consensus.BuildBlock(m.Params, height, prevHash, time.Now().Unix(), n, pr)
+	blk, err := consensus.BuildBlock(m.Params, height, prevHash, nextBlockTimestamp(m.Params), n, pr)
 	if err != nil {
 		return nil, err
 	}
@@ -113,6 +121,9 @@ func (m *Miner) MineWithTask(ctx context.Context, height uint64, prevHash [32]by
 	if tk.Status != task.StatusAssigned {
 		return nil, fmt.Errorf("task status %d, want assigned", tk.Status)
 	}
+	if tk.Deadline > 0 && tk.Deadline <= time.Now().Unix() {
+		return nil, fmt.Errorf("task expired before computation")
+	}
 	var p struct {
 		A []uint32 `json:"a"`
 		B []uint32 `json:"b"`
@@ -132,6 +143,9 @@ func (m *Miner) MineWithTask(ctx context.Context, height uint64, prevHash [32]by
 		return nil, err
 	}
 	c := mt.Compute()
+	if tk.Deadline > 0 && tk.Deadline <= time.Now().Unix() {
+		return nil, fmt.Errorf("task expired during computation")
+	}
 	resultHash := verify.HashResult(c)
 	if err := tk.Complete(resultHash, "", nil); err != nil {
 		return nil, err
@@ -146,7 +160,7 @@ func (m *Miner) MineWithTask(ctx context.Context, height uint64, prevHash [32]by
 		Transactions:  txs,
 		RewardAddress: m.RewardPub,
 	}
-	blk, err := consensus.BuildBlock(m.Params, height, prevHash, time.Now().Unix(), dim, pr)
+	blk, err := consensus.BuildBlock(m.Params, height, prevHash, nextBlockTimestamp(m.Params), dim, pr)
 	if err != nil {
 		return nil, err
 	}

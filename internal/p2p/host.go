@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"io"
 	"os"
 	"sync"
 	"time"
@@ -16,6 +17,11 @@ import (
 	"github.com/multiformats/go-multiaddr"
 	"github.com/shurlinet/shurli/pkg/sdk/pqnoise"
 	"github.com/ucn/ucn/internal/crypto"
+)
+
+const (
+	MaxP2PMessageBytes = 8 << 20
+	MaxConcurrentInboundStreams = 8
 )
 
 type Handler func(ctx context.Context, from peer.ID, env *Envelope)
@@ -31,6 +37,7 @@ type Host struct {
 	Identity     *crypto.MLDSAKeyPair
 	IdentityPath string // path to Ed25519 identity file (optional)
 	rl           *rateLimiter
+	inboundSem   chan struct{}
 	handlers     map[MsgType]Handler
 	mu           sync.RWMutex
 }
@@ -57,10 +64,11 @@ func NewHost(ctx context.Context, cfg HostConfig) (*Host, error) {
 	host := &Host{
 		H:        h,
 		Identity: cfg.Identity,
-		rl:       newRateLimiter(64, 16),
-		handlers: make(map[MsgType]Handler),
+		rl:         newRateLimiter(64, 16),
+		inboundSem: make(chan struct{}, MaxConcurrentInboundStreams),
+		handlers:   make(map[MsgType]Handler),
 	}
-	h.SetStreamHandler("/ucn/1.0.0", host.onStream)
+	h.SetStreamHandler("/ucn/2.0.0", host.onStream)
 	return host, nil
 }
 
@@ -105,7 +113,10 @@ func (h *Host) SendTo(ctx context.Context, p peer.ID, env *Envelope) error {
 }
 
 func (h *Host) sendTo(ctx context.Context, p peer.ID, data []byte) error {
-	s, err := h.H.NewStream(ctx, p, "/ucn/1.0.0")
+	if len(data) == 0 || len(data) > MaxP2PMessageBytes {
+		return fmt.Errorf("p2p message size %d exceeds limit %d", len(data), MaxP2PMessageBytes)
+	}
+	s, err := h.H.NewStream(ctx, p, "/ucn/2.0.0")
 	if err != nil {
 		return err
 	}
@@ -117,12 +128,17 @@ func (h *Host) sendTo(ctx context.Context, p peer.ID, data []byte) error {
 	buf[2] = byte(len(data) >> 8)
 	buf[3] = byte(len(data))
 	copy(buf[4:], data)
-	_, err = s.Write(buf)
-	return err
+	return writeFull(s, buf)
 }
 
 func (h *Host) onStream(s network.Stream) {
 	defer s.Close()
+	select {
+	case h.inboundSem <- struct{}{}:
+		defer func() { <-h.inboundSem }()
+	default:
+		return
+	}
 	_ = s.SetDeadline(time.Now().Add(15 * time.Second))
 	remote := s.Conn().RemotePeer()
 	if !h.rl.allow(remote.String()) {
@@ -133,7 +149,7 @@ func (h *Host) onStream(s network.Stream) {
 		return
 	}
 	n := int(hdr[0])<<24 | int(hdr[1])<<16 | int(hdr[2])<<8 | int(hdr[3])
-	if n <= 0 || n > 4*1024*1024 {
+	if n <= 0 || n > MaxP2PMessageBytes {
 		return
 	}
 	body := make([]byte, n)
@@ -153,15 +169,24 @@ func (h *Host) onStream(s network.Stream) {
 }
 
 func readFull(s network.Stream, buf []byte) (int, error) {
-	total := 0
-	for total < len(buf) {
-		n, err := s.Read(buf[total:])
-		total += n
+	return io.ReadFull(s, buf)
+}
+
+// writeFull handles legal short writes and rejects writers that make no progress.
+func writeFull(w io.Writer, buf []byte) error {
+	for len(buf) > 0 {
+		n, err := w.Write(buf)
+		if n > 0 {
+			buf = buf[n:]
+		}
 		if err != nil {
-			return total, err
+			return err
+		}
+		if n == 0 {
+			return io.ErrShortWrite
 		}
 	}
-	return total, nil
+	return nil
 }
 
 func loadOrCreateEd25519Identity(path string) (libp2pcrypto.PrivKey, error) {

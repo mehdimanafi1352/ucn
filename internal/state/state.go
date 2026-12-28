@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/dgraph-io/badger/v4"
 	"github.com/ucn/ucn/internal/consensus"
@@ -44,11 +45,41 @@ func taskKey(id [32]byte) []byte { return append([]byte(prefixTask), id[:]...) }
 func blockKey(h uint64) []byte   { return []byte(fmt.Sprintf("%s%020d", prefixBlock, h)) }
 
 func (s *Store) PutTask(t *task.Task) error {
+	return s.db.Update(func(txn *badger.Txn) error {
+		return s.PutTaskTxn(txn, t)
+	})
+}
+
+// PutTaskIfAbsent atomically admits a new task without overwriting an
+// existing task with the same identifier.
+func (s *Store) PutTaskIfAbsent(t *task.Task) error {
+	if t == nil {
+		return errors.New("state: nil task")
+	}
+	return s.db.Update(func(txn *badger.Txn) error {
+		_, err := txn.Get(taskKey(t.ID))
+		if err == nil {
+			return ErrConflict
+		}
+		if !errors.Is(err, badger.ErrKeyNotFound) {
+			return err
+		}
+		return s.PutTaskTxn(txn, t)
+	})
+}
+
+
+// PutTaskTxn stores a task in the caller's Badger transaction so task lifecycle
+// state can commit atomically with the block that finalizes it.
+func (s *Store) PutTaskTxn(txn *badger.Txn, t *task.Task) error {
+	if txn == nil || t == nil {
+		return errors.New("state: nil transaction or task")
+	}
 	data, err := encodeTask(t)
 	if err != nil {
 		return err
 	}
-	return s.db.Update(func(txn *badger.Txn) error { return txn.Set(taskKey(t.ID), data) })
+	return txn.Set(taskKey(t.ID), data)
 }
 
 func (s *Store) GetTask(id [32]byte) (*task.Task, error) {
@@ -87,6 +118,40 @@ func (s *Store) PutBlockTxn(txn *badger.Txn, b *consensus.Block) error {
 		return err
 	}
 	return txn.Set(blockKey(b.Height), data)
+}
+
+// LatestCanonicalHeight verifies that persisted canonical block keys form
+// a contiguous sequence beginning at genesis and returns the last height.
+func (s *Store) LatestCanonicalHeight() (uint64, error) {
+	var last uint64
+	err := s.db.View(func(txn *badger.Txn) error {
+		opts := badger.DefaultIteratorOptions
+		opts.Prefix = []byte(prefixBlock)
+		it := txn.NewIterator(opts)
+		defer it.Close()
+
+		var expected uint64
+		found := false
+		for it.Seek([]byte(prefixBlock)); it.ValidForPrefix([]byte(prefixBlock)); it.Next() {
+			key := it.Item().KeyCopy(nil)
+			suffix := string(key[len(prefixBlock):])
+			height, err := strconv.ParseUint(suffix, 10, 64)
+			if err != nil {
+				return fmt.Errorf("invalid canonical block key %q: %w", key, err)
+			}
+			if height != expected {
+				return fmt.Errorf("canonical block sequence gap: found height %d, expected %d", height, expected)
+			}
+			found = true
+			last = height
+			expected++
+		}
+		if !found {
+			return ErrNotFound
+		}
+		return nil
+	})
+	return last, err
 }
 
 func (s *Store) GetBlock(h uint64) (*consensus.Block, error) {

@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"math/big"
@@ -22,6 +23,46 @@ import (
 	"github.com/ucn/ucn/internal/task"
 )
 
+const (
+	DefaultMaxMempoolTransactions = 10000
+	DefaultMaxMempoolBytes        = int64(64 << 20)
+)
+
+var (
+	ErrMempoolFull         = errors.New("node: mempool capacity exceeded")
+	ErrMempoolNonceConflict = errors.New("node: sender nonce already exists in mempool")
+)
+
+func cloneTransaction(tx *ledger.Transaction) *ledger.Transaction {
+	if tx == nil {
+		return nil
+	}
+	out := *tx
+	if tx.Amount != nil {
+		out.Amount = new(big.Int).Set(tx.Amount)
+	}
+	if tx.Fee != nil {
+		out.Fee = new(big.Int).Set(tx.Fee)
+	}
+	out.PubKey = append([]byte(nil), tx.PubKey...)
+	out.Signature = append([]byte(nil), tx.Signature...)
+	return &out
+}
+
+func transactionMemorySize(tx *ledger.Transaction) int64 {
+	if tx == nil {
+		return 0
+	}
+	size := int64(len(tx.ChainID) + len(tx.PubKey) + len(tx.Signature) + len(tx.TokenID) + 128)
+	if tx.Amount != nil {
+		size += int64(len(tx.Amount.Bytes()))
+	}
+	if tx.Fee != nil {
+		size += int64(len(tx.Fee.Bytes()))
+	}
+	return size
+}
+
 type Config struct {
 	ChainID      string
 	ListenAddrs  []string
@@ -40,8 +81,12 @@ type Node struct {
 	store   *state.Store
 	cpStore *checkpoint.Store
 
-	mempool      []*ledger.Transaction
-	mu           sync.Mutex
+	mempool         []*ledger.Transaction
+	mempoolBytes    int64
+	mempoolMaxTxs   int
+	mempoolMaxBytes int64
+	mu              sync.Mutex
+	rpcWG           sync.WaitGroup
 	blocks       []*consensus.Block
 	height       uint64
 	prev         [32]byte
@@ -63,39 +108,36 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 	if cfg.Params.HalvingInterval == 0 || cfg.Params.MaxTasksPerBlk <= 0 || cfg.Params.BlockTimeSec <= 0 {
 		return nil, fmt.Errorf("invalid consensus parameters")
 	}
-	host, err := p2p.NewHost(ctx, p2p.HostConfig{ListenAddrs: cfg.ListenAddrs, Identity: cfg.Identity, IdentityPath: cfg.IdentityPath})
-	if err != nil {
-		return nil, err
-	}
-
 	dbPath := cfg.DBPath
 	if dbPath == "" {
 		dbPath = "node.db"
 	}
 	if err := sanitizeBadgerDir(dbPath); err != nil {
-		log.Printf("[recovery] sanitize warning: %v", err)
+		return nil, fmt.Errorf("database integrity preflight failed; refusing to start with replacement state: %w", err)
 	}
 	db, err := badger.Open(badger.DefaultOptions(dbPath).WithLogger(nil).WithSyncWrites(true))
 	if err != nil {
-		if qerr := quarantineBadgerDir(dbPath); qerr != nil {
-			return nil, fmt.Errorf("open state db: %w (quarantine failed: %v)", err, qerr)
-		}
-		db, err = badger.Open(badger.DefaultOptions(dbPath).WithLogger(nil).WithSyncWrites(true))
-		if err != nil {
-			return nil, fmt.Errorf("open state db after quarantine: %w", err)
-		}
+		return nil, fmt.Errorf("open state database %q: %w; automatic empty-database recovery is disabled to protect ledger state", dbPath, err)
 	}
+	dbOpen := true
+	defer func() {
+		if dbOpen {
+			_ = db.Close()
+		}
+	}()
 	store := state.NewStore(db)
 	cpStore := checkpoint.NewStore(db)
 
 	l := ledger.New(cfg.ChainID, db)
-	_ = l.RegisterToken(ledger.TokenMeta{
+	if err := l.RegisterToken(ledger.TokenMeta{
 		ID: ledger.NativeTokenID, Symbol: "UCN", Name: "UCN", Decimals: 8, Supply: ledger.MaxSupply.String(),
-	})
+	}); err != nil {
+		return nil, fmt.Errorf("register native token: %w", err)
+	}
 
 	n := &Node{
 		cfg:          cfg,
-		host:         host,
+		host:         nil,
 		ledger:       l,
 		pool:         taskpool.New(),
 		db:           db,
@@ -106,7 +148,9 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 		forkBlocks:   make(map[[32]byte]*consensus.Block),
 		children:     make(map[[32]byte][][32]byte),
 		byHeight:     make(map[uint64][][32]byte),
-		totalDiff:    make(map[[32]byte]uint64),
+		totalDiff:       make(map[[32]byte]uint64),
+		mempoolMaxTxs:   DefaultMaxMempoolTransactions,
+		mempoolMaxBytes: DefaultMaxMempoolBytes,
 	}
 	// Restore persisted task orders after restart. In-flight work is made
 	// claimable again; expired and terminal tasks are not re-enqueued.
@@ -125,7 +169,9 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 			}
 			switch tk.Status {
 			case task.StatusPending:
-				n.pool.Add(tk)
+				if err := n.pool.Add(tk); err != nil {
+					log.Printf("[taskpool] restore task %x skipped: %v", tk.ID[:4], err)
+				}
 			case task.StatusAssigned, task.StatusCompleted:
 				tk.Status = task.StatusPending
 				tk.Worker = nil
@@ -136,37 +182,48 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 					log.Printf("[taskpool] reset task %x: %v", tk.ID[:4], err)
 					continue
 				}
-				n.pool.Add(tk)
+				if err := n.pool.Add(tk); err != nil {
+					log.Printf("[taskpool] restore task %x skipped: %v", tk.ID[:4], err)
+				}
 			}
 		}
 		log.Printf("[taskpool] restored %d pending orders", n.pool.Size())
 	}
 
-	host.Register(p2p.MsgTx, n.onTx)
-	host.Register(p2p.MsgBlock, n.onBlock)
-	host.Register(p2p.MsgGetBlk, n.onGetBlk)
-	host.Register(p2p.MsgBlkResp, n.onBlkResp)
-
 	gen, err := genesis.NetworkByChainID(cfg.ChainID)
 	if err != nil {
 		return nil, err
+	}
+	providedParams := cfg.Params
+	providedParams.MedianTimePast = 0
+	if providedParams != (consensus.Params{}) && providedParams != gen.Params {
+		return nil, fmt.Errorf("node consensus parameters do not match the selected genesis network")
+	}
+	cfg.Params = gen.Params
+	if err := consensus.ValidateParams(cfg.Params); err != nil {
+		return nil, fmt.Errorf("invalid network consensus parameters: %w", err)
 	}
 	genBlock := genesis.BuildGenesis(gen)
 	if err := genesis.ValidateGenesis(gen, genBlock); err != nil {
 		return nil, fmt.Errorf("genesis validation failed: %w", err)
 	}
 
-	// ─── Load blocks from disk ───
-	if _, err := n.store.GetBlock(0); err != nil {
-		_ = n.store.PutBlock(genBlock)
-	}
-
-	var lastHeight uint64 = 0
-	for h := uint64(0); h < 100000; h++ {
-		if _, err := n.store.GetBlock(h); err != nil {
-			break
+	// ─── Load and verify the persisted canonical sequence ───
+	lastHeight, err := n.store.LatestCanonicalHeight()
+	if errors.Is(err, state.ErrNotFound) {
+		if err := n.store.PutBlock(genBlock); err != nil {
+			return nil, fmt.Errorf("persist genesis block: %w", err)
 		}
-		lastHeight = h
+		lastHeight = 0
+	} else if err != nil {
+		return nil, fmt.Errorf("verify persisted canonical block sequence: %w", err)
+	}
+	storedGenesis, err := n.store.GetBlock(0)
+	if err != nil {
+		return nil, fmt.Errorf("read persisted genesis block: %w", err)
+	}
+	if err := genesis.ValidateGenesis(gen, storedGenesis); err != nil {
+		return nil, fmt.Errorf("persisted genesis does not match configured chain: %w", err)
 	}
 
 	startH := uint64(0)
@@ -180,38 +237,68 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 	if lastHeight+1 > historyWindow {
 		startH = lastHeight - historyWindow + 1
 	}
-	for h := startH; h <= lastHeight; h++ {
+	for h := startH; ; h++ {
 		b, err := n.store.GetBlock(h)
 		if err != nil {
-			continue
+			return nil, fmt.Errorf("load canonical block %d: %w", h, err)
+		}
+		if b.Height != h {
+			return nil, fmt.Errorf("canonical block key/height mismatch: key=%d value=%d", h, b.Height)
+		}
+		if len(n.blocks) > 0 && b.PrevHash != n.blocks[len(n.blocks)-1].Hash {
+			return nil, fmt.Errorf("canonical block %d does not link to the previous stored block", h)
+		}
+		if h > 0 {
+			if err := consensus.VerifyBlockCommitments(b); err != nil {
+				return nil, fmt.Errorf("canonical block %d integrity check: %w", h, err)
+			}
 		}
 		n.blocks = append(n.blocks, b)
+		if h == lastHeight {
+			break
+		}
 	}
 
+	lastBlock := n.blocks[len(n.blocks)-1]
+	n.height = lastHeight
+	n.prev = lastBlock.Hash
+	n.head = lastBlock.Hash
+	n.currentDim = lastBlock.Dim
+	for _, block := range n.blocks {
+		n.addToForkTree(block)
+	}
 	if lastHeight > 0 {
-		lastBlock, _ := n.store.GetBlock(lastHeight)
-		n.height = lastHeight
-		n.prev = lastBlock.Hash
-		n.currentDim = lastBlock.Dim
-		log.Printf("[chain] loaded %d blocks from disk, height=%d", len(n.blocks), n.height)
+		log.Printf("[chain] loaded %d recent blocks from disk, height=%d", len(n.blocks), n.height)
 	} else {
-		n.blocks = []*consensus.Block{genBlock}
-		n.height = 0
-		n.prev = genBlock.Hash
-		n.currentDim = genBlock.Dim
 		log.Printf("[chain] starting from genesis (height=0)")
 	}
 
+	host, err := p2p.NewHost(ctx, p2p.HostConfig{ListenAddrs: cfg.ListenAddrs, Identity: cfg.Identity, IdentityPath: cfg.IdentityPath})
+	if err != nil {
+		return nil, err
+	}
+	n.host = host
+	host.Register(p2p.MsgTx, n.onTx)
+	host.Register(p2p.MsgBlock, n.onBlock)
+	host.Register(p2p.MsgGetBlk, n.onGetBlk)
+	host.Register(p2p.MsgBlkResp, n.onBlkResp)
+
 	log.Printf("[chain] genesis hash=%s chain=%s (validated)", genesis.HashHex(genBlock), cfg.ChainID)
+	dbOpen = false
 	return n, nil
 }
 
 func (n *Node) Start(ctx context.Context) error {
 	<-ctx.Done()
-	if n.db != nil {
-		n.db.Close()
+	n.rpcWG.Wait()
+	var hostErr, dbErr error
+	if n.host != nil {
+		hostErr = n.host.Close()
 	}
-	return n.host.Close()
+	if n.db != nil {
+		dbErr = n.db.Close()
+	}
+	return errors.Join(hostErr, dbErr)
 }
 
 func (n *Node) Host() *p2p.Host        { return n.host }
@@ -244,25 +331,69 @@ func (n *Node) paramsForHeight(height uint64) consensus.Params {
 	n.mu.Unlock()
 	p := n.cfg.Params
 	p.DifficultyBits = consensus.NextDifficultyBits(p, height, recent)
+	p.MedianTimePast = consensus.MedianTimePast(recent)
 	return p
+}
+
+func (n *Node) expirePendingTasks() {
+	for _, tk := range n.pool.Expire(time.Now().Unix()) {
+		if err := n.store.PutTask(tk); err != nil {
+			log.Printf("[taskpool] persist expired task %x: %v", tk.ID[:4], err)
+		}
+	}
 }
 
 func (n *Node) SubmitTransaction(ctx context.Context, tx *ledger.Transaction) error {
 	if err := ledger.ValidateTransaction(tx, n.cfg.ChainID); err != nil {
 		return fmt.Errorf("invalid tx: %w", err)
 	}
-	n.mu.Lock()
-	if !n.hasMempoolTxLocked(ledger.TxHash(tx)) {
-		n.mempool = append(n.mempool, tx)
-	}
-	n.mu.Unlock()
-	log.Printf("[mempool] accepted tx from %x nonce=%d amount=%s", tx.From[:4], tx.Nonce, tx.Amount.String())
-	env, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgTx, tx)
+	copyTx := cloneTransaction(tx)
+	env, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgTx, copyTx)
 	if err != nil {
 		return err
 	}
+	accepted, err := n.addMempoolTransaction(copyTx)
+	if err != nil {
+		return err
+	}
+	if !accepted {
+		return nil
+	}
+	log.Printf("[mempool] accepted tx from %x nonce=%d amount=%s", copyTx.From[:4], copyTx.Nonce, copyTx.Amount.String())
 	n.host.Broadcast(ctx, env)
 	return nil
+}
+
+func (n *Node) addMempoolTransaction(tx *ledger.Transaction) (bool, error) {
+	if tx == nil {
+		return false, errors.New("nil transaction")
+	}
+	hash := ledger.TxHash(tx)
+	size := transactionMemorySize(tx)
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.hasMempoolTxLocked(hash) {
+		return false, nil
+	}
+	for _, existing := range n.mempool {
+		if existing.From == tx.From && existing.Nonce == tx.Nonce {
+			return false, ErrMempoolNonceConflict
+		}
+	}
+	maxTxs := n.mempoolMaxTxs
+	if maxTxs <= 0 {
+		maxTxs = DefaultMaxMempoolTransactions
+	}
+	maxBytes := n.mempoolMaxBytes
+	if maxBytes <= 0 {
+		maxBytes = DefaultMaxMempoolBytes
+	}
+	if len(n.mempool) >= maxTxs || size > maxBytes-n.mempoolBytes {
+		return false, ErrMempoolFull
+	}
+	n.mempool = append(n.mempool, cloneTransaction(tx))
+	n.mempoolBytes += size
+	return true, nil
 }
 
 func (n *Node) SubmitBlock(ctx context.Context, b *consensus.Block) error {
@@ -279,14 +410,34 @@ func (n *Node) SubmitBlock(ctx context.Context, b *consensus.Block) error {
 	if err := consensus.ValidateBlock(n.paramsForHeight(expectedH), b, expectedPrev, expectedH, b.Producer, n.cfg.ChainID); err != nil {
 		return err
 	}
-	if err := n.applyBlock(b); err != nil {
-		return err
-	}
 	env, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgBlock, b)
 	if err != nil {
 		return err
 	}
+	n.mu.Lock()
+	if err := n.applyBlockLocked(b); err != nil {
+		n.mu.Unlock()
+		return err
+	}
+	n.addToForkTree(b)
+	n.head = b.Hash
+	n.mu.Unlock()
 	n.host.Broadcast(ctx, env)
+	return nil
+}
+
+func (n *Node) persistBlockTxn(txn *badger.Txn, b *consensus.Block) error {
+	if err := n.store.PutBlockTxn(txn, b); err != nil {
+		return err
+	}
+	for _, tk := range b.Tasks {
+		if tk == nil {
+			continue
+		}
+		if err := n.store.PutTaskTxn(txn, tk); err != nil {
+			return fmt.Errorf("persist task %x: %w", tk.ID[:4], err)
+		}
+	}
 	return nil
 }
 
@@ -297,16 +448,12 @@ func (n *Node) applyBlock(b *consensus.Block) error {
 		return fmt.Errorf("stale block")
 	}
 	reward := new(big.Int).SetUint64(b.Reward); reward.Mul(reward, new(big.Int).Exp(big.NewInt(10), big.NewInt(8), nil))
-	if err := n.ledger.ApplyBlockWithCommit(b.Hash, b.Transactions, b.RewardAddress, reward, func(txn *badger.Txn) error { return n.store.PutBlockTxn(txn, b) }); err != nil {
+	if err := n.ledger.ApplyBlockWithCommit(b.Hash, b.Transactions, b.RewardAddress, reward, func(txn *badger.Txn) error { return n.persistBlockTxn(txn, b) }); err != nil {
 		return fmt.Errorf("apply ledger state: %w", err)
 	}
 	for _, tk := range b.Tasks {
-		if tk == nil {
-			continue
-		}
-		n.pool.Remove(tk.ID)
-		if err := n.store.PutTask(tk); err != nil {
-			log.Printf("[taskpool] persist completed task %x: %v", tk.ID[:4], err)
+		if tk != nil {
+			n.pool.Remove(tk.ID)
 		}
 	}
 	n.blocks = append(n.blocks, b)
@@ -322,12 +469,15 @@ func (n *Node) applyBlock(b *consensus.Block) error {
 		included[ledger.TxHash(tx)] = true
 	}
 	kept := n.mempool[:0]
+	var keptBytes int64
 	for _, tx := range n.mempool {
 		if !included[ledger.TxHash(tx)] {
 			kept = append(kept, tx)
+			keptBytes += transactionMemorySize(tx)
 		}
 	}
 	n.mempool = kept
+	n.mempoolBytes = keptBytes
 
 	if checkpoint.IsCheckpointHeight(b.Height) {
 		prev := [32]byte{}
@@ -357,7 +507,10 @@ func (n *Node) hasMempoolTxLocked(hash [32]byte) bool {
 
 func (n *Node) MempoolTransactions() []*ledger.Transaction {
 	n.mu.Lock()
-	pool := append([]*ledger.Transaction(nil), n.mempool...)
+	pool := make([]*ledger.Transaction, len(n.mempool))
+	for i, tx := range n.mempool {
+		pool[i] = cloneTransaction(tx)
+	}
 	n.mu.Unlock()
 	nonces := make(map[[32]byte]uint64)
 	balances := make(map[string]*big.Int)
@@ -400,7 +553,6 @@ func (n *Node) MempoolTransactions() []*ledger.Transaction {
 }
 
 func (n *Node) onTx(ctx context.Context, from peer.ID, env *p2p.Envelope) {
-	_ = ctx
 	var tx ledger.Transaction
 	if err := json.Unmarshal(env.Payload, &tx); err != nil {
 		log.Printf("[p2p] bad tx: %v", err)
@@ -410,12 +562,21 @@ func (n *Node) onTx(ctx context.Context, from peer.ID, env *p2p.Envelope) {
 		log.Printf("[p2p] rejected tx: %v", err)
 		return
 	}
-	n.mu.Lock()
-	if !n.hasMempoolTxLocked(ledger.TxHash(&tx)) {
-		n.mempool = append(n.mempool, &tx)
+	accepted, err := n.addMempoolTransaction(&tx)
+	if err != nil {
+		log.Printf("[p2p] transaction admission from %s failed: %v", from.ShortString(), err)
+		return
 	}
-	n.mu.Unlock()
+	if !accepted {
+		return
+	}
 	log.Printf("[p2p] accepted tx from %s nonce=%d", from.ShortString(), tx.Nonce)
+	relay, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgTx, &tx)
+	if err != nil {
+		log.Printf("[p2p] transaction relay encoding failed: %v", err)
+		return
+	}
+	n.host.Broadcast(ctx, relay)
 }
 
 func (n *Node) onBlock(ctx context.Context, from peer.ID, env *p2p.Envelope) {
@@ -445,13 +606,21 @@ func (n *Node) onBlock(ctx context.Context, from peer.ID, env *p2p.Envelope) {
 	}
 
 	n.mu.Lock()
-	defer n.mu.Unlock()
 	if err := n.applyBlockLocked(&b); err != nil {
+		n.mu.Unlock()
 		log.Printf("[p2p] failed to apply block from %s: %v", from.ShortString(), err)
 		return
 	}
 	n.addToForkTree(&b)
 	n.head = b.Hash
+	n.mu.Unlock()
+
+	relay, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgBlock, &b)
+	if err != nil {
+		log.Printf("[p2p] block relay encoding failed: %v", err)
+		return
+	}
+	n.host.Broadcast(ctx, relay)
 }
 
 func (n *Node) requestSync(ctx context.Context, from peer.ID, fromHeight uint64) {
@@ -505,8 +674,18 @@ func (n *Node) onBlkResp(ctx context.Context, from peer.ID, env *p2p.Envelope) {
 	if err := consensus.ValidateBlock(n.paramsForHeight(expectedH), &b, expectedPrev, expectedH, b.Producer, n.cfg.ChainID); err != nil {
 		return
 	}
-	if err := n.applyBlock(&b); err != nil {
+	n.mu.Lock()
+	if err := n.applyBlockLocked(&b); err != nil {
+		n.mu.Unlock()
 		return
+	}
+	n.addToForkTree(&b)
+	n.head = b.Hash
+	n.mu.Unlock()
+
+	relay, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgBlock, &b)
+	if err == nil {
+		n.host.Broadcast(ctx, relay)
 	}
 	n.requestSync(ctx, from, b.Height+1)
 }
@@ -544,16 +723,12 @@ func (n *Node) applyBlockLocked(b *consensus.Block) error {
 		return fmt.Errorf("stale block")
 	}
 	reward := new(big.Int).SetUint64(b.Reward); reward.Mul(reward, new(big.Int).Exp(big.NewInt(10), big.NewInt(8), nil))
-	if err := n.ledger.ApplyBlockWithCommit(b.Hash, b.Transactions, b.RewardAddress, reward, func(txn *badger.Txn) error { return n.store.PutBlockTxn(txn, b) }); err != nil {
+	if err := n.ledger.ApplyBlockWithCommit(b.Hash, b.Transactions, b.RewardAddress, reward, func(txn *badger.Txn) error { return n.persistBlockTxn(txn, b) }); err != nil {
 		return fmt.Errorf("apply ledger state: %w", err)
 	}
 	for _, tk := range b.Tasks {
-		if tk == nil {
-			continue
-		}
-		n.pool.Remove(tk.ID)
-		if err := n.store.PutTask(tk); err != nil {
-			log.Printf("[taskpool] persist completed task %x: %v", tk.ID[:4], err)
+		if tk != nil {
+			n.pool.Remove(tk.ID)
 		}
 	}
 	n.blocks = append(n.blocks, b)
@@ -575,9 +750,7 @@ func (n *Node) applyBlockLocked(b *consensus.Block) error {
 		}
 	}
 	n.mempool = kept
-	if err := n.store.PutBlock(b); err != nil {
-		log.Printf("[state] failed to save block %d: %v", b.Height, err)
-	}
+
 	if checkpoint.IsCheckpointHeight(b.Height) {
 		prev := [32]byte{}
 		if last, err := n.cpStore.Latest(); err == nil {
