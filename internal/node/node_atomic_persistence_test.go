@@ -4,11 +4,13 @@ import (
 	"errors"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/dgraph-io/badger/v4"
 	"github.com/ucn/ucn/internal/consensus"
 	"github.com/ucn/ucn/internal/state"
 	"github.com/ucn/ucn/internal/task"
+	"github.com/ucn/ucn/internal/taskpool"
 )
 
 func newAtomicPersistenceTestNode(t *testing.T) (*Node, *badger.DB) {
@@ -74,5 +76,37 @@ func TestPersistBlockTxnRollsBackBlockAndTaskTogether(t *testing.T) {
 	}
 	if _, err := n.store.GetTask(block.Tasks[0].ID); !errors.Is(err, state.ErrNotFound) {
 		t.Fatalf("task survived transaction rollback: %v", err)
+	}
+}
+
+func TestExpirePendingTasksPersistsTerminalStatus(t *testing.T) {
+	n, _ := newAtomicPersistenceTestNode(t)
+	n.pool = taskpool.New()
+	tk := &task.Task{
+		ID:        [32]byte{7, 8, 9},
+		Type:      task.TaskTypeMatMul,
+		Status:    task.StatusPending,
+		CreatedAt: time.Now().Add(-2 * time.Hour).Unix(),
+		Deadline:  time.Now().Add(-time.Hour).Unix(),
+		PayloadRef: "expired payload",
+	}
+	if err := n.store.PutTask(tk); err != nil {
+		t.Fatal(err)
+	}
+	if err := n.pool.Add(tk); err != nil {
+		t.Fatal(err)
+	}
+
+	n.expirePendingTasks()
+
+	stored, err := n.store.GetTask(tk.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Status != task.StatusExpired {
+		t.Fatalf("stored task status=%d, want %d", stored.Status, task.StatusExpired)
+	}
+	if n.pool.Size() != 0 {
+		t.Fatalf("expired task remained in pool: %d", n.pool.Size())
 	}
 }
