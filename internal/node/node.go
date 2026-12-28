@@ -632,9 +632,14 @@ func (n *Node) onBlkResp(ctx context.Context, from peer.ID, env *p2p.Envelope) {
 	if err := consensus.ValidateBlock(n.paramsForHeight(expectedH), &b, expectedPrev, expectedH, b.Producer, n.cfg.ChainID); err != nil {
 		return
 	}
-	if err := n.applyBlock(&b); err != nil {
+	n.mu.Lock()
+	if err := n.applyBlockLocked(&b); err != nil {
+		n.mu.Unlock()
 		return
 	}
+	n.addToForkTree(&b)
+	n.head = b.Hash
+	n.mu.Unlock()
 	n.requestSync(ctx, from, b.Height+1)
 }
 
