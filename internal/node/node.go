@@ -297,7 +297,7 @@ func (n *Node) applyBlock(b *consensus.Block) error {
 		return fmt.Errorf("stale block")
 	}
 	reward := new(big.Int).SetUint64(b.Reward); reward.Mul(reward, new(big.Int).Exp(big.NewInt(10), big.NewInt(8), nil))
-	if err := n.ledger.ApplyBlock(b.Hash, b.Transactions, b.RewardAddress, reward); err != nil {
+	if err := n.ledger.ApplyBlockWithCommit(b.Hash, b.Transactions, b.RewardAddress, reward, func(txn *badger.Txn) error { return n.store.PutBlockTxn(txn, b) }); err != nil {
 		return fmt.Errorf("apply ledger state: %w", err)
 	}
 	for _, tk := range b.Tasks {
@@ -328,9 +328,7 @@ func (n *Node) applyBlock(b *consensus.Block) error {
 		}
 	}
 	n.mempool = kept
-	if err := n.store.PutBlock(b); err != nil {
-		log.Printf("[state] failed to save block %d: %v", b.Height, err)
-	}
+
 	if checkpoint.IsCheckpointHeight(b.Height) {
 		prev := [32]byte{}
 		if last, err := n.cpStore.Latest(); err == nil {
@@ -540,7 +538,7 @@ func (n *Node) applyBlockLocked(b *consensus.Block) error {
 		return fmt.Errorf("stale block")
 	}
 	reward := new(big.Int).SetUint64(b.Reward); reward.Mul(reward, new(big.Int).Exp(big.NewInt(10), big.NewInt(8), nil))
-	if err := n.ledger.ApplyBlock(b.Hash, b.Transactions, b.RewardAddress, reward); err != nil {
+	if err := n.ledger.ApplyBlockWithCommit(b.Hash, b.Transactions, b.RewardAddress, reward, func(txn *badger.Txn) error { return n.store.PutBlockTxn(txn, b) }); err != nil {
 		return fmt.Errorf("apply ledger state: %w", err)
 	}
 	for _, tk := range b.Tasks {
