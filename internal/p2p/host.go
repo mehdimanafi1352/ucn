@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/libp2p/go-libp2p"
 	libp2pcrypto "github.com/libp2p/go-libp2p/core/crypto"
@@ -109,6 +110,7 @@ func (h *Host) sendTo(ctx context.Context, p peer.ID, data []byte) error {
 		return err
 	}
 	defer s.Close()
+	_ = s.SetDeadline(time.Now().Add(15 * time.Second))
 	buf := make([]byte, 4+len(data))
 	buf[0] = byte(len(data) >> 24)
 	buf[1] = byte(len(data) >> 16)
@@ -121,6 +123,7 @@ func (h *Host) sendTo(ctx context.Context, p peer.ID, data []byte) error {
 
 func (h *Host) onStream(s network.Stream) {
 	defer s.Close()
+	_ = s.SetDeadline(time.Now().Add(15 * time.Second))
 	remote := s.Conn().RemotePeer()
 	if !h.rl.allow(remote.String()) {
 		return
