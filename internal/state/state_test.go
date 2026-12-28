@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/dgraph-io/badger/v4"
+	"github.com/ucn/ucn/internal/consensus"
 	"github.com/ucn/ucn/internal/task"
 )
 
