@@ -90,6 +90,38 @@ func NewTask(t TaskType, creator, nonce, payload, meta []byte, payloadRef, model
 	}, nil
 }
 
+// VerifyIdentity checks the task's cheap, cryptographic identity fields
+// without executing the underlying computation.
+func (t *Task) VerifyIdentity() error {
+	if t == nil {
+		return fmt.Errorf("task: nil task")
+	}
+	if t.Type != TaskTypeMatMul {
+		return fmt.Errorf("task: unsupported type %d", t.Type)
+	}
+	if t.Status != StatusVerified {
+		return fmt.Errorf("task: status %d, want verified", t.Status)
+	}
+	if t.CreatedAt <= 0 || t.Deadline < t.CreatedAt {
+		return fmt.Errorf("task: invalid timestamps")
+	}
+	if _, err := crypto.MLDSA65PublicKeyFromBytes(t.Creator); err != nil {
+		return fmt.Errorf("task: invalid creator public key: %w", err)
+	}
+	payloadBytes := []byte(t.PayloadRef)
+	expectedCommitment, err := crypto.TaskCommitmentFromHashes(t.Nonce, crypto.Blake3_256(payloadBytes), t.MetaHash)
+	if err != nil {
+		return fmt.Errorf("task: invalid commitment nonce: %w", err)
+	}
+	if expectedCommitment != t.Commitment {
+		return fmt.Errorf("task: commitment mismatch")
+	}
+	if expectedID := ComputeID(t.Type, t.Commitment, t.Creator, t.CreatedAt, t.Deadline, t.PayloadRef, t.ModelRef, t.InputRef); expectedID != t.ID {
+		return fmt.Errorf("task: identifier mismatch")
+	}
+	return nil
+}
+
 func (t *Task) Assign(worker []byte) error {
 	if t.Status != StatusPending {
 		return ErrTaskNotPending
