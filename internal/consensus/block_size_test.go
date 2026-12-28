@@ -96,6 +96,9 @@ func TestVerifyBlockCommitmentsDetectsMutatedTaskPayload(t *testing.T) {
 	block.TxRoot = transactionRoot(nil)
 	block.StateRoot = stateRoot(block.Tasks, block.TxRoot)
 	block.Hash = blockHash(block)
+	if err := SignBlock(kp, block); err != nil {
+		t.Fatal(err)
+	}
 	if err := VerifyBlockCommitments(block); err != nil {
 		t.Fatalf("valid stored block commitments rejected: %v", err)
 	}
