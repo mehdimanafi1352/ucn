@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"io"
 	"os"
 	"sync"
 	"time"
@@ -117,8 +118,7 @@ func (h *Host) sendTo(ctx context.Context, p peer.ID, data []byte) error {
 	buf[2] = byte(len(data) >> 8)
 	buf[3] = byte(len(data))
 	copy(buf[4:], data)
-	_, err = s.Write(buf)
-	return err
+	return writeFull(s, buf)
 }
 
 func (h *Host) onStream(s network.Stream) {
@@ -153,15 +153,24 @@ func (h *Host) onStream(s network.Stream) {
 }
 
 func readFull(s network.Stream, buf []byte) (int, error) {
-	total := 0
-	for total < len(buf) {
-		n, err := s.Read(buf[total:])
-		total += n
+	return io.ReadFull(s, buf)
+}
+
+// writeFull handles legal short writes and rejects writers that make no progress.
+func writeFull(w io.Writer, buf []byte) error {
+	for len(buf) > 0 {
+		n, err := w.Write(buf)
+		if n > 0 {
+			buf = buf[n:]
+		}
 		if err != nil {
-			return total, err
+			return err
+		}
+		if n == 0 {
+			return io.ErrShortWrite
 		}
 	}
-	return total, nil
+	return nil
 }
 
 func loadOrCreateEd25519Identity(path string) (libp2pcrypto.PrivKey, error) {
