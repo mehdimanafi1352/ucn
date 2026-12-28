@@ -446,8 +446,15 @@ func VerifyBlockCommitments(b *Block) error {
 	if blockHash(b) != b.Hash {
 		return errors.New("consensus: stored block hash mismatch")
 	}
-	if len(b.Signature) == 0 || !crypto.MLDSA65Verify(b.Producer, b.Hash[:], b.Signature, "ucn/block/v2") {
-		return errors.New("consensus: stored block producer signature is invalid")
+	if len(b.Signature) == 0 {
+		return errors.New("consensus: stored block producer signature is missing")
+	}
+	pub, err := crypto.MLDSA65PublicKeyFromBytes(b.Producer)
+	if err != nil {
+		return fmt.Errorf("consensus: stored block producer key is invalid: %w", err)
+	}
+	if err := crypto.MLDSA65Verify(pub, b.Hash[:], b.Signature, "ucn/block/v2"); err != nil {
+		return fmt.Errorf("consensus: stored block producer signature is invalid: %w", err)
 	}
 	for _, tk := range b.Tasks {
 		if tk != nil && tk.Deadline > 0 && b.Timestamp >= tk.Deadline {
