@@ -421,7 +421,6 @@ func (n *Node) onTx(ctx context.Context, from peer.ID, env *p2p.Envelope) {
 }
 
 func (n *Node) onBlock(ctx context.Context, from peer.ID, env *p2p.Envelope) {
-	_ = ctx
 	var b consensus.Block
 	if err := json.Unmarshal(env.Payload, &b); err != nil {
 		log.Printf("[p2p] bad block: %v", err)
@@ -429,25 +428,32 @@ func (n *Node) onBlock(ctx context.Context, from peer.ID, env *p2p.Envelope) {
 	}
 
 	n.mu.Lock()
-	n.addToForkTree(&b)
-	headBefore := n.head
-	if n.totalDiff[b.Hash] > n.totalDiff[headBefore] {
-		n.head = b.Hash
-	}
 	expectedH := n.height + 1
 	expectedPrev := n.prev
 	n.mu.Unlock()
 
-	if b.Height == expectedH && b.PrevHash == expectedPrev {
-		if err := consensus.ValidateBlock(n.paramsForHeight(expectedH), &b, expectedPrev, expectedH, b.Producer, n.cfg.ChainID); err != nil {
-			log.Printf("[p2p] block rejected from %s: %v — requesting sync", from.ShortString(), err)
-			go n.requestSync(ctx, from, n.height+1)
-			return
+	// Do not insert unvalidated blocks into the fork index or let them
+	// influence chain weight. This node currently accepts only a validated
+	// extension of its canonical tip; fork switching requires ledger undo/replay.
+	if b.Height != expectedH || b.PrevHash != expectedPrev {
+		if b.Height > expectedH {
+			go n.requestSync(ctx, from, expectedH)
 		}
-		n.mu.Lock()
-		_ = n.applyBlockLocked(&b)
-		n.mu.Unlock()
+		return
 	}
+	if err := consensus.ValidateBlock(n.paramsForHeight(expectedH), &b, expectedPrev, expectedH, b.Producer, n.cfg.ChainID); err != nil {
+		log.Printf("[p2p] block rejected from %s: %v", from.ShortString(), err)
+		return
+	}
+
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if err := n.applyBlockLocked(&b); err != nil {
+		log.Printf("[p2p] failed to apply block from %s: %v", from.ShortString(), err)
+		return
+	}
+	n.addToForkTree(&b)
+	n.head = b.Hash
 }
 
 func (n *Node) requestSync(ctx context.Context, from peer.ID, fromHeight uint64) {
