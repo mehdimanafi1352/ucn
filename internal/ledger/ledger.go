@@ -334,9 +334,20 @@ func (l *Ledger) ApplyTransaction(tx *Transaction) error {
 // ApplyBlock commits every transaction and the unique block reward in one Badger transaction.
 // A block hash marker makes replay/re-submission idempotent across RPC and P2P paths.
 func (l *Ledger) ApplyBlock(blockHash [32]byte, txs []*Transaction, rewardPub []byte, reward *big.Int) error {
+	return l.ApplyBlockWithCommit(blockHash, txs, rewardPub, reward, nil)
+}
+
+// ApplyBlockWithCommit atomically applies ledger effects, persists the canonical
+// block record through persist, and records the idempotency marker.
+func (l *Ledger) ApplyBlockWithCommit(blockHash [32]byte, txs []*Transaction, rewardPub []byte, reward *big.Int, persist func(*badger.Txn) error) error {
 	marker := []byte("applied-block/" + hex.EncodeToString(blockHash[:]))
 	return l.db.Update(func(txn *badger.Txn) error {
 		if _, err := txn.Get(marker); err == nil {
+			// A retry must still be able to repair a missing canonical block
+			// record without applying its financial effects twice.
+			if persist != nil {
+				return persist(txn)
+			}
 			return nil
 		} else if !errors.Is(err, badger.ErrKeyNotFound) {
 			return err
@@ -370,6 +381,11 @@ func (l *Ledger) ApplyBlock(blockHash [32]byte, txs []*Transaction, rewardPub []
 				return err
 			}
 			if err := txn.Set(pubkeyKey(addr), rewardPub); err != nil {
+				return err
+			}
+		}
+		if persist != nil {
+			if err := persist(txn); err != nil {
 				return err
 			}
 		}
