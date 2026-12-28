@@ -28,7 +28,10 @@ const (
 	DefaultMaxMempoolBytes        = int64(64 << 20)
 )
 
-var ErrMempoolFull = errors.New("node: mempool capacity exceeded")
+var (
+	ErrMempoolFull         = errors.New("node: mempool capacity exceeded")
+	ErrMempoolNonceConflict = errors.New("node: sender nonce already exists in mempool")
+)
 
 func cloneTransaction(tx *ledger.Transaction) *ledger.Transaction {
 	if tx == nil {
@@ -360,6 +363,11 @@ func (n *Node) addMempoolTransaction(tx *ledger.Transaction) (bool, error) {
 	defer n.mu.Unlock()
 	if n.hasMempoolTxLocked(hash) {
 		return false, nil
+	}
+	for _, existing := range n.mempool {
+		if existing.From == tx.From && existing.Nonce == tx.Nonce {
+			return false, ErrMempoolNonceConflict
+		}
 	}
 	maxTxs := n.mempoolMaxTxs
 	if maxTxs <= 0 {
