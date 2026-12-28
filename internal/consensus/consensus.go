@@ -191,9 +191,6 @@ func BuildBlock(p Params, height uint64, prevHash [32]byte, timestamp int64, dim
 	if len(pr.Tasks) == 0 && len(pr.Transactions) == 0 {
 		return nil, ErrNoValidTasks
 	}
-	if len(pr.Transactions) > MaxTransactionsPerBlock {
-		return nil, fmt.Errorf("too many transactions")
-	}
 	for i, tx := range pr.Transactions {
 		if tx == nil {
 			return nil, fmt.Errorf("nil transaction at index %d", i)
@@ -221,6 +218,9 @@ func BuildBlock(p Params, height uint64, prevHash [32]byte, timestamp int64, dim
 		return false
 	})
 	allTxs := append([]*ledger.Transaction(nil), pr.Transactions...)
+	if len(allTxs) > MaxTransactionsPerBlock {
+		allTxs = allTxs[:MaxTransactionsPerBlock]
+	}
 	b := &Block{
 		Height: height, PrevHash: prevHash, Timestamp: timestamp,
 		Producer: append([]byte(nil), pr.Producer...), Dim: dim,
