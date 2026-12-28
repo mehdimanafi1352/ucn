@@ -89,6 +89,56 @@ func TestPoolClaimCannotExceedByteBudget(t *testing.T) {
 	}
 }
 
+func TestPoolClaimSkipsExpiredPendingTasks(t *testing.T) {
+	p := NewWithLimits(4, 1024)
+	now := time.Now().Unix()
+	expired := testPoolTask(1, "expired")
+	expired.CreatedAt = now - 20
+	expired.Deadline = now - 1
+	valid := testPoolTask(2, "valid")
+	valid.CreatedAt = now - 10
+	valid.Deadline = now + 3600
+	if err := p.Add(expired); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Add(valid); err != nil {
+		t.Fatal(err)
+	}
+	claimed, err := p.Claim(task.TaskTypeMatMul, []byte("worker"))
+	if err != nil {
+		t.Fatalf("claim failed behind expired task: %v", err)
+	}
+	if claimed.ID != valid.ID {
+		t.Fatalf("claimed task %x, want valid task %x", claimed.ID[:4], valid.ID[:4])
+	}
+}
+
+func TestPoolExpireRemovesAndMarksPendingTasks(t *testing.T) {
+	p := NewWithLimits(4, 1024)
+	now := time.Now().Unix()
+	expired := testPoolTask(1, "expired")
+	expired.Deadline = now - 1
+	if err := p.Add(expired); err != nil {
+		t.Fatal(err)
+	}
+	valid := testPoolTask(2, "valid")
+	valid.Deadline = now + 3600
+	if err := p.Add(valid); err != nil {
+		t.Fatal(err)
+	}
+
+	got := p.Expire(now)
+	if len(got) != 1 || got[0].ID != expired.ID {
+		t.Fatalf("expired tasks = %v, want only %x", got, expired.ID[:4])
+	}
+	if expired.Status != task.StatusExpired {
+		t.Fatalf("expired task status = %d, want %d", expired.Status, task.StatusExpired)
+	}
+	if p.Size() != 1 || p.MemorySize() != int64(len("valid")) {
+		t.Fatalf("pool after expiry: count=%d bytes=%d", p.Size(), p.MemorySize())
+	}
+}
+
 func TestPoolRejectsNilTask(t *testing.T) {
 	if err := New().Add(nil); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("got %v, want ErrInvalid", err)
