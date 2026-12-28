@@ -450,6 +450,9 @@ func VerifyBlockCommitments(b *Block) error {
 		return errors.New("consensus: stored block producer signature is invalid")
 	}
 	for _, tk := range b.Tasks {
+		if tk != nil && tk.Deadline > 0 && b.Timestamp >= tk.Deadline {
+			return fmt.Errorf("%w: stored task %x", ErrExpiredTaskInBlock, tk.ID[:4])
+		}
 		if err := tk.VerifyIdentity(); err != nil {
 			return fmt.Errorf("consensus: stored task identity: %w", err)
 		}
