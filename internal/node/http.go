@@ -116,6 +116,10 @@ func (n *Node) StartRPC(ctx context.Context, addr string) error {
 				http.Error(w, err.Error(), http.StatusServiceUnavailable)
 				return
 			}
+			if errors.Is(err, ErrMempoolNonceConflict) {
+				http.Error(w, err.Error(), http.StatusConflict)
+				return
+			}
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
