@@ -72,6 +72,23 @@ func TestPoolClaimReleaseAndRemoveMaintainMemoryAccounting(t *testing.T) {
 	}
 }
 
+func TestPoolClaimCannotExceedByteBudget(t *testing.T) {
+	p := NewWithLimits(4, 8)
+	tk := testPoolTask(1, "123456")
+	if err := p.Add(tk); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Claim(task.TaskTypeMatMul, []byte("worker")); !errors.Is(err, ErrFull) {
+		t.Fatalf("got %v, want ErrFull", err)
+	}
+	if tk.Status != task.StatusPending {
+		t.Fatalf("task was mutated despite rejected claim: status=%d", tk.Status)
+	}
+	if p.MemorySize() != 6 {
+		t.Fatalf("rejected claim changed memory accounting: %d", p.MemorySize())
+	}
+}
+
 func TestPoolRejectsNilTask(t *testing.T) {
 	if err := New().Add(nil); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("got %v, want ErrInvalid", err)
