@@ -113,6 +113,10 @@ func (n *Node) serveMine(mux *http.ServeMux) {
 	})
 
 	mux.HandleFunc("/mine/stop", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method", http.StatusMethodNotAllowed)
+			return
+		}
 		if !isLocalhost(r) {
 			http.Error(w, "only localhost", 403)
 			return
