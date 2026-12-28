@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"math/big"
@@ -22,6 +23,43 @@ import (
 	"github.com/ucn/ucn/internal/task"
 )
 
+const (
+	DefaultMaxMempoolTransactions = 10000
+	DefaultMaxMempoolBytes        = int64(64 << 20)
+)
+
+var ErrMempoolFull = errors.New("node: mempool capacity exceeded")
+
+func cloneTransaction(tx *ledger.Transaction) *ledger.Transaction {
+	if tx == nil {
+		return nil
+	}
+	out := *tx
+	if tx.Amount != nil {
+		out.Amount = new(big.Int).Set(tx.Amount)
+	}
+	if tx.Fee != nil {
+		out.Fee = new(big.Int).Set(tx.Fee)
+	}
+	out.PubKey = append([]byte(nil), tx.PubKey...)
+	out.Signature = append([]byte(nil), tx.Signature...)
+	return &out
+}
+
+func transactionMemorySize(tx *ledger.Transaction) int64 {
+	if tx == nil {
+		return 0
+	}
+	size := int64(len(tx.ChainID) + len(tx.PubKey) + len(tx.Signature) + len(tx.TokenID) + 128)
+	if tx.Amount != nil {
+		size += int64(len(tx.Amount.Bytes()))
+	}
+	if tx.Fee != nil {
+		size += int64(len(tx.Fee.Bytes()))
+	}
+	return size
+}
+
 type Config struct {
 	ChainID      string
 	ListenAddrs  []string
@@ -40,8 +78,11 @@ type Node struct {
 	store   *state.Store
 	cpStore *checkpoint.Store
 
-	mempool      []*ledger.Transaction
-	mu           sync.Mutex
+	mempool         []*ledger.Transaction
+	mempoolBytes    int64
+	mempoolMaxTxs   int
+	mempoolMaxBytes int64
+	mu              sync.Mutex
 	blocks       []*consensus.Block
 	height       uint64
 	prev         [32]byte
@@ -100,7 +141,9 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 		forkBlocks:   make(map[[32]byte]*consensus.Block),
 		children:     make(map[[32]byte][][32]byte),
 		byHeight:     make(map[uint64][][32]byte),
-		totalDiff:    make(map[[32]byte]uint64),
+		totalDiff:       make(map[[32]byte]uint64),
+		mempoolMaxTxs:   DefaultMaxMempoolTransactions,
+		mempoolMaxBytes: DefaultMaxMempoolBytes,
 	}
 	// Restore persisted task orders after restart. In-flight work is made
 	// claimable again; expired and terminal tasks are not re-enqueued.
@@ -258,18 +301,48 @@ func (n *Node) SubmitTransaction(ctx context.Context, tx *ledger.Transaction) er
 	if err := ledger.ValidateTransaction(tx, n.cfg.ChainID); err != nil {
 		return fmt.Errorf("invalid tx: %w", err)
 	}
-	n.mu.Lock()
-	if !n.hasMempoolTxLocked(ledger.TxHash(tx)) {
-		n.mempool = append(n.mempool, tx)
-	}
-	n.mu.Unlock()
-	log.Printf("[mempool] accepted tx from %x nonce=%d amount=%s", tx.From[:4], tx.Nonce, tx.Amount.String())
-	env, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgTx, tx)
+	copyTx := cloneTransaction(tx)
+	env, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgTx, copyTx)
 	if err != nil {
 		return err
 	}
+	accepted, err := n.addMempoolTransaction(copyTx)
+	if err != nil {
+		return err
+	}
+	if !accepted {
+		return nil
+	}
+	log.Printf("[mempool] accepted tx from %x nonce=%d amount=%s", copyTx.From[:4], copyTx.Nonce, copyTx.Amount.String())
 	n.host.Broadcast(ctx, env)
 	return nil
+}
+
+func (n *Node) addMempoolTransaction(tx *ledger.Transaction) (bool, error) {
+	if tx == nil {
+		return false, errors.New("nil transaction")
+	}
+	hash := ledger.TxHash(tx)
+	size := transactionMemorySize(tx)
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.hasMempoolTxLocked(hash) {
+		return false, nil
+	}
+	maxTxs := n.mempoolMaxTxs
+	if maxTxs <= 0 {
+		maxTxs = DefaultMaxMempoolTransactions
+	}
+	maxBytes := n.mempoolMaxBytes
+	if maxBytes <= 0 {
+		maxBytes = DefaultMaxMempoolBytes
+	}
+	if len(n.mempool) >= maxTxs || size > maxBytes-n.mempoolBytes {
+		return false, ErrMempoolFull
+	}
+	n.mempool = append(n.mempool, cloneTransaction(tx))
+	n.mempoolBytes += size
+	return true, nil
 }
 
 func (n *Node) SubmitBlock(ctx context.Context, b *consensus.Block) error {
@@ -340,12 +413,15 @@ func (n *Node) applyBlock(b *consensus.Block) error {
 		included[ledger.TxHash(tx)] = true
 	}
 	kept := n.mempool[:0]
+	var keptBytes int64
 	for _, tx := range n.mempool {
 		if !included[ledger.TxHash(tx)] {
 			kept = append(kept, tx)
+			keptBytes += transactionMemorySize(tx)
 		}
 	}
 	n.mempool = kept
+	n.mempoolBytes = keptBytes
 
 	if checkpoint.IsCheckpointHeight(b.Height) {
 		prev := [32]byte{}
@@ -375,7 +451,10 @@ func (n *Node) hasMempoolTxLocked(hash [32]byte) bool {
 
 func (n *Node) MempoolTransactions() []*ledger.Transaction {
 	n.mu.Lock()
-	pool := append([]*ledger.Transaction(nil), n.mempool...)
+	pool := make([]*ledger.Transaction, len(n.mempool))
+	for i, tx := range n.mempool {
+		pool[i] = cloneTransaction(tx)
+	}
 	n.mu.Unlock()
 	nonces := make(map[[32]byte]uint64)
 	balances := make(map[string]*big.Int)
@@ -428,12 +507,14 @@ func (n *Node) onTx(ctx context.Context, from peer.ID, env *p2p.Envelope) {
 		log.Printf("[p2p] rejected tx: %v", err)
 		return
 	}
-	n.mu.Lock()
-	if !n.hasMempoolTxLocked(ledger.TxHash(&tx)) {
-		n.mempool = append(n.mempool, &tx)
+	accepted, err := n.addMempoolTransaction(&tx)
+	if err != nil {
+		log.Printf("[p2p] transaction admission from %s failed: %v", from.ShortString(), err)
+		return
 	}
-	n.mu.Unlock()
-	log.Printf("[p2p] accepted tx from %s nonce=%d", from.ShortString(), tx.Nonce)
+	if accepted {
+		log.Printf("[p2p] accepted tx from %s nonce=%d", from.ShortString(), tx.Nonce)
+	}
 }
 
 func (n *Node) onBlock(ctx context.Context, from peer.ID, env *p2p.Envelope) {
