@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"time"
 
 	"github.com/ucn/ucn/internal/crypto"
 	"github.com/ucn/ucn/internal/ledger"
@@ -24,6 +25,7 @@ type Params struct {
 	MinDim             int
 	MaxDim             int
 	DifficultyBits     uint8
+	MedianTimePast     int64
 }
 
 var DefaultTestnetParams = Params{
@@ -74,6 +76,8 @@ var (
 	ErrInvalidSignature   = errors.New("consensus: invalid producer signature")
 	ErrTaskNotVerified    = errors.New("consensus: task not verified")
 	ErrInvalidProofOfWork = errors.New("consensus: invalid proof of work")
+	ErrInvalidTimestamp  = errors.New("consensus: invalid block timestamp")
+	ErrFutureTimestamp   = errors.New("consensus: block timestamp too far in the future")
 	ErrInvalidTransaction = errors.New("consensus: invalid transaction")
 )
 
@@ -146,6 +150,32 @@ func NextDifficultyBits(p Params, height uint64, recentBlocks []*Block) uint8 {
 	return previous
 }
 
+// MaxFutureDrift bounds how far a block timestamp may be ahead of a
+// validating node's clock. Median-time-past is deterministic across peers.
+const MaxFutureDrift = 2 * time.Hour
+
+// MedianTimePast returns the median timestamp of the most recent 11 blocks.
+func MedianTimePast(recentBlocks []*Block) int64 {
+	if len(recentBlocks) == 0 {
+		return 0
+	}
+	start := len(recentBlocks) - 11
+	if start < 0 {
+		start = 0
+	}
+	timestamps := make([]int64, 0, len(recentBlocks)-start)
+	for _, b := range recentBlocks[start:] {
+		if b != nil {
+			timestamps = append(timestamps, b.Timestamp)
+		}
+	}
+	if len(timestamps) == 0 {
+		return 0
+	}
+	sort.Slice(timestamps, func(i, j int) bool { return timestamps[i] < timestamps[j] })
+	return timestamps[len(timestamps)/2]
+}
+
 func BuildBlock(p Params, height uint64, prevHash [32]byte, timestamp int64, dim int, pr Proposal) (*Block, error) {
 	if len(pr.Tasks) == 0 && len(pr.Transactions) == 0 {
 		return nil, ErrNoValidTasks
@@ -208,6 +238,12 @@ func ValidateBlock(p Params, b *Block, expectedPrev [32]byte, expectedHeight uin
 	}
 	if b.PrevHash != expectedPrev {
 		return ErrWrongPrevHash
+	}
+	if b.Timestamp <= 0 || b.Timestamp <= p.MedianTimePast {
+		return fmt.Errorf("%w: timestamp=%d median_time_past=%d", ErrInvalidTimestamp, b.Timestamp, p.MedianTimePast)
+	}
+	if b.Timestamp > time.Now().Add(MaxFutureDrift).Unix() {
+		return fmt.Errorf("%w: timestamp=%d", ErrFutureTimestamp, b.Timestamp)
 	}
 	if b.DifficultyBits != p.DifficultyBits {
 		return fmt.Errorf("unexpected difficulty: got %d want %d", b.DifficultyBits, p.DifficultyBits)
