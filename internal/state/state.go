@@ -153,6 +153,7 @@ func encodeTask(t *task.Task) ([]byte, error) {
 	buf = append(buf, t.ResultHash[:]...)
 	buf = appendBytes(buf, []byte(t.ResultRef))
 	buf = appendBytes(buf, t.Proof)
+	buf = appendBytes(buf, t.Meta)
 	return buf, nil
 }
 
@@ -220,10 +221,15 @@ func decodeTask(data []byte) (*task.Task, error) {
 		return nil, err
 	}
 	t.ResultRef = string(rr)
-	t.Proof, _, err = readBytes(data, off)
-	if err != nil {
-		return nil, err
+	t.Proof, off, err = readBytes(data, off)
+	if err != nil { return nil, err }
+	// Meta was appended in the versioned task encoding; older persisted tasks
+	// end immediately after Proof and remain readable.
+	if off < len(data) {
+		t.Meta, off, err = readBytes(data, off)
+		if err != nil { return nil, err }
 	}
+	if off != len(data) { return nil, errors.New("trailing task data") }
 	return t, nil
 }
 
