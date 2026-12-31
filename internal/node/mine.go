@@ -142,9 +142,20 @@ func (n *Node) serveMine(mux *http.ServeMux) {
 			return
 		}
 		st.mu.Lock()
-		defer st.mu.Unlock()
+		running := st.running
+		rewardPub := hex.EncodeToString(st.address)
+		st.mu.Unlock()
+		pendingTasks := n.pool.Size()
+		pendingTransactions := n.MempoolSize()
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]any{"running": st.running, "height": n.Height()})
+		json.NewEncoder(w).Encode(map[string]any{
+			"running": running,
+			"height": n.Height(),
+			"reward_pubkey": rewardPub,
+			"pending_tasks": pendingTasks,
+			"pending_transactions": pendingTransactions,
+			"waiting_for_work": running && pendingTasks == 0 && pendingTransactions == 0,
+		})
 	})
 }
 
