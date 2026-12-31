@@ -66,7 +66,7 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 	if cfg.Params.HalvingInterval == 0 || cfg.Params.MaxTasksPerBlk <= 0 || cfg.Params.BlockTimeSec <= 0 {
 		return nil, fmt.Errorf("invalid consensus parameters")
 	}
-	host, err := p2p.NewHost(ctx, p2p.HostConfig{ListenAddrs: cfg.ListenAddrs, Identity: cfg.Identity, IdentityPath: cfg.IdentityPath})
+	host, err := p2p.NewHost(ctx, p2p.HostConfig{ListenAddrs: cfg.ListenAddrs, Identity: cfg.Identity, IdentityPath: cfg.IdentityPath, ChainID: cfg.ChainID})
 	if err != nil {
 		return nil, err
 	}
