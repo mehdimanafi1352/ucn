@@ -6,8 +6,8 @@ import (
 	"mime"
 	"net/http"
 	"path"
-	"strings"
 	"strconv"
+	"strings"
 )
 
 // The production React build is copied here by the release workflow.
@@ -39,6 +39,10 @@ func (n *Node) serveUI(mux *http.ServeMux) {
 			name = "index.html"
 		}
 		if info, statErr := fs.Stat(uiFS, name); statErr != nil || info.IsDir() {
+			if path.Ext(name) != "" {
+				http.NotFound(w, r)
+				return
+			}
 			name = "index.html"
 		}
 		content, readErr := fs.ReadFile(uiFS, name)
