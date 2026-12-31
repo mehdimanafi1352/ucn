@@ -59,6 +59,15 @@ jobs:
         run: go test -race ./...
       - name: Build node
         run: go build ./cmd/ucnd
+      - name: Package source archive
+        run: git archive --format=zip --output=ucn-source.zip HEAD
+      - name: Upload source archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: ucn-source
+          path: ucn-source.zip
+          if-no-files-found: error
+          retention-days: 30
 
   windows-package:
     needs: [ui-build, go-test]
