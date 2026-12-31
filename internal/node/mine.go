@@ -169,6 +169,7 @@ func (n *Node) runMiner(ctx context.Context, rewardPub []byte, dim int) {
 
 		// First try to claim a client task from pool; fall back to auto-mining.
 		m.Params = n.paramsForHeight(h + 1)
+		m.TimestampFloor = n.nextBlockTimestamp()
 		var blk *consensus.Block
 		var err error
 		if tk, cerr := n.pool.Claim(task.TaskTypeMatMul, n.cfg.Identity.Public.Bytes()); cerr == nil {
@@ -266,6 +267,7 @@ func (n *Node) runMinerWithKey(ctx context.Context, rewardPub []byte, dim int, m
 		select { case <-ctx.Done(): return; default: }
 		n.mu.Lock(); h := n.height; prev := n.prev; n.mu.Unlock()
 		m.Params = n.paramsForHeight(h + 1)
+		m.TimestampFloor = n.nextBlockTimestamp()
 		var blk *consensus.Block
 		var err error
 		if tk, claimErr := n.pool.Claim(task.TaskTypeMatMul, minerKP.Public.Bytes()); claimErr == nil {
