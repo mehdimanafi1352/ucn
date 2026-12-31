@@ -244,6 +244,13 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 	default:
 		return nil, fmt.Errorf("read chain height metadata: %w", metaErr)
 	}
+	canonicalHeight, err := n.store.LatestCanonicalHeight()
+	if err != nil {
+		return nil, fmt.Errorf("verify canonical block sequence: %w", err)
+	}
+	if canonicalHeight != lastHeight {
+		return nil, fmt.Errorf("canonical height index mismatch: metadata=%d blocks=%d", lastHeight, canonicalHeight)
+	}
 
 	startH := uint64(0)
 	// Keep enough canonical history to calculate the next difficulty window
@@ -256,12 +263,34 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 	if lastHeight+1 > historyWindow {
 		startH = lastHeight - historyWindow + 1
 	}
-	for h := startH; h <= lastHeight; h++ {
+	var previousHash [32]byte
+	for h := uint64(0); ; h++ {
 		b, err := n.store.GetBlock(h)
 		if err != nil {
-			continue
+			return nil, fmt.Errorf("load canonical block %d: %w", h, err)
 		}
-		n.blocks = append(n.blocks, b)
+		if b.Height != h {
+			return nil, fmt.Errorf("canonical block key/height mismatch: key=%d value=%d", h, b.Height)
+		}
+		if h == 0 {
+			if err := genesis.ValidateGenesis(gen, b); err != nil {
+				return nil, fmt.Errorf("persisted genesis mismatch: %w", err)
+			}
+		} else {
+			if b.PrevHash != previousHash {
+				return nil, fmt.Errorf("canonical block %d does not link to previous block", h)
+			}
+			if err := consensus.VerifyBlockCommitments(b); err != nil {
+				return nil, fmt.Errorf("canonical block %d commitment check: %w", h, err)
+			}
+		}
+		previousHash = b.Hash
+		if h >= startH {
+			n.blocks = append(n.blocks, b)
+		}
+		if h == lastHeight {
+			break
+		}
 	}
 
 	if lastHeight > 0 {
