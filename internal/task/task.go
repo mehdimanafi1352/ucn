@@ -50,6 +50,7 @@ type Task struct {
 	ResultHash [32]byte
 	ResultRef  string
 	Proof      []byte
+	Meta       []byte
 }
 
 func NewTask(t TaskType, creator, nonce, payload, meta []byte, payloadRef, modelRef, inputRef string, deadline time.Duration) (*Task, error) {
@@ -67,7 +68,38 @@ func NewTask(t TaskType, creator, nonce, payload, meta []byte, payloadRef, model
 		ID: h, Type: t, Creator: creator, Nonce: nonce, Commitment: commitment,
 		PayloadRef: payloadRef, MetaHash: metaHash, ModelRef: modelRef, InputRef: inputRef,
 		CreatedAt: now, Deadline: now + int64(deadline.Seconds()), Status: StatusPending,
+		Meta: append([]byte(nil), meta...),
 	}, nil
+}
+
+
+func (t *Task) ValidatePending() error {
+	if t == nil { return errors.New("task: nil task") }
+	if t.Status != StatusPending { return fmt.Errorf("task: status %d is not pending", t.Status) }
+	if t.Type != TaskTypeMatMul { return fmt.Errorf("task: unsupported type %d", t.Type) }
+	if len(t.Creator) == 0 { return errors.New("task: missing creator key") }
+	if _, err := crypto.MLDSA65PublicKeyFromBytes(t.Creator); err != nil {
+		return fmt.Errorf("task: invalid creator key: %w", err)
+	}
+	if err := crypto.ValidateCommitmentNonce(t.Nonce); err != nil { return err }
+	if t.CreatedAt <= 0 || t.Deadline <= t.CreatedAt || t.Deadline <= time.Now().Unix() {
+		return errors.New("task: invalid or expired deadline")
+	}
+	if len(t.PayloadRef) == 0 || len(t.PayloadRef) > 1<<20 || len(t.Meta) > 64<<10 {
+		return errors.New("task: payload or metadata size out of bounds")
+	}
+	payload := []byte(t.PayloadRef)
+	commitment, err := crypto.TaskCommitment(t.Nonce, payload, t.Meta)
+	if err != nil { return err }
+	if commitment != t.Commitment { return errors.New("task: commitment mismatch") }
+	if crypto.Blake3_256(t.Meta) != t.MetaHash { return errors.New("task: metadata hash mismatch") }
+	buf := make([]byte, 0, 32+len(t.Creator)+8+len(payload))
+	buf = append(buf, commitment[:]...)
+	buf = append(buf, t.Creator...)
+	buf = append(buf, crypto.Uint64ToBytes(uint64(t.CreatedAt))...)
+	buf = append(buf, payload...)
+	if crypto.SHA3_256(buf) != t.ID { return errors.New("task: id mismatch") }
+	return nil
 }
 
 func (t *Task) Assign(worker []byte) error {
