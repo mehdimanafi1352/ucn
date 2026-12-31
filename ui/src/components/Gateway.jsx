@@ -95,7 +95,7 @@ export default function Gateway() {
               {copied === inv.owner ? '✓ کپی شد' : '📋 کپی آدرس'}
             </button>
             {inv.status === 'pending' && (
-              <button className="btn btn-sm btn-primary" onClick={() => markPaid(inv.id)}>✓ تایید</button>
+              <button className="btn btn-sm btn-primary" onClick={() => markPaid(inv.id)}>علامت‌گذاری دستی</button>
             )}
             <button className="btn btn-sm btn-danger" onClick={() => removeInvoice(inv.id)}>حذف</button>
           </div>
