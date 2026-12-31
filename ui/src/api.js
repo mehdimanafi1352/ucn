@@ -55,19 +55,26 @@ export const api = {
   walletSend:    (to, amount, fee, nonce) => req('POST', '/wallet/send', { to, amount, fee, nonce }),
 }
 
-export function fmtAmount(str, decimals = 18) {
-  if (!str) return '0'
-  const neg = String(str).startsWith('-')
-  const s = neg ? String(str).slice(1) : String(str)
-  const padded = s.padStart(decimals + 1, '0')
-  const intPart = padded.slice(0, padded.length - decimals)
-  const fracPart = padded.slice(padded.length - decimals).replace(/0+$/, '')
-  return (neg ? '-' : '') + intPart + (fracPart ? '.' + fracPart : '')
+export function fmtAmount(value, decimals = 8) {
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 30) throw new Error('invalid token precision')
+  const raw = String(value ?? '0').trim()
+  if (!/^-?\\d+$/.test(raw)) return '0'
+  const negative = raw.startsWith('-')
+  const digits = negative ? raw.slice(1) : raw
+  if (decimals === 0) return (negative && digits !== '0' ? '-' : '') + digits
+  const padded = digits.padStart(decimals + 1, '0')
+  const whole = padded.slice(0, -decimals)
+  const fraction = padded.slice(-decimals).replace(/0+$/, '')
+  return (negative && digits !== '0' ? '-' : '') + whole + (fraction ? '.' + fraction : '')
 }
 
-export function parseAmount(input, decimals = 18) {
-  if (!input) return '0'
-  const [i, f = ''] = String(input).trim().split('.')
-  const frac = (f + '0'.repeat(decimals)).slice(0, decimals)
-  return (i || '0') + frac
+export function parseAmount(input, decimals = 8) {
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 30) throw new Error('invalid token precision')
+  const raw = String(input ?? '').trim()
+  if (!raw || !/^\\d*(?:\\.\\d*)?$/.test(raw) || !/\\d/.test(raw)) throw new Error('مقدار واردشده معتبر نیست')
+  const [whole = '0', fraction = ''] = raw.split('.')
+  if (fraction.length > decimals) throw new Error(`حداکثر ${decimals} رقم اعشار مجاز است`)
+  const scale = 10n ** BigInt(decimals)
+  const units = BigInt(whole || '0') * scale + BigInt((fraction + '0'.repeat(decimals)).slice(0, decimals) || '0')
+  return units.toString()
 }
