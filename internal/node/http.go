@@ -33,7 +33,12 @@ func securityHeaders(next http.Handler) http.Handler {
 func corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
-		allowed := origin == "" || allowedOrigins[origin]
+		scheme := "http"
+		if r.TLS != nil {
+			scheme = "https"
+		}
+		sameOrigin := origin == scheme+"://"+r.Host
+		allowed := origin == "" || sameOrigin || allowedOrigins[origin]
 		if allowed && origin != "" {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Vary", "Origin")
