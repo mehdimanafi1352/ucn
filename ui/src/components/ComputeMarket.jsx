@@ -38,7 +38,7 @@ export default function ComputeMarket() {
       const proof = await api.walletProof()
       if (!proof?.pubkey) throw new Error('ابتدا کیف پول را باز کنید تا کلید عمومی در دسترس باشد.')
       const minDim = network === 'ucn-testnet-1' ? 64 : 128
-      const maxDim = network === 'ucn-testnet-1' ? 1024 : 4096
+      const maxDim = 256
       const n = Math.max(minDim, Math.min(maxDim, Math.floor(Number(dim) || 128)))
       const length = n * n
       const a = Array.from({ length }, (_, i) => (i % n) + 1)
@@ -65,9 +65,9 @@ export default function ComputeMarket() {
       <section className="glass card">
         <div className="card-header"><h3 className="card-title">ثبت وظیفهٔ محاسباتی آزمایشی</h3></div>
         <div className="compute-form">
-          <div><label className="label">ابعاد ماتریس</label><input className="input" type="number" min={network === "ucn-testnet-1" ? 64 : 128} max={network === "ucn-testnet-1" ? 1024 : 4096} step="1" value={dim} onChange={e => setDim(e.target.value)} /></div>
+          <div><label className="label">ابعاد ماتریس</label><input className="input" type="number" min={network === "ucn-testnet-1" ? 64 : 128} max={256} step="1" value={dim} onChange={e => setDim(e.target.value)} /></div>
           <div><label className="label">مهلت (ثانیه)</label><input className="input" type="number" min="60" max="86400" value={deadline} onChange={e => setDeadline(e.target.value)} /></div>
-          <div className="wide"><button className="btn btn-primary" onClick={submit} disabled={busy}>{busy ? 'در حال ثبت...' : 'ثبت وظیفه در شبکه'}</button><p className="compute-help">ابعاد مجاز: {network === 'ucn-testnet-1' ? '۶۴ تا ۱۰۲۴' : '۱۲۸ تا ۴۰۹۶'}. این فرم دادهٔ ماتریسی آزمایشی می‌سازد؛ برای ثبت، کیف پول باید باز باشد. این بخش بازار قیمت‌گذاری یا پرداخت تجاری نیست.</p></div>
+          <div className="wide"><button className="btn btn-primary" onClick={submit} disabled={busy}>{busy ? 'در حال ثبت...' : 'ثبت وظیفه در شبکه'}</button><p className="compute-help">ابعاد مجاز: {network === 'ucn-testnet-1' ? '۶۴ تا ۲۵۶ (محدودیت فرم)' : '۱۲۸ تا ۲۵۶ (محدودیت فرم)'}. این فرم دادهٔ ماتریسی آزمایشی می‌سازد؛ برای ثبت، کیف پول باید باز باشد. این بخش بازار قیمت‌گذاری یا پرداخت تجاری نیست.</p></div>
         </div>
         {message && <div className="pill ok compute-error">{message}</div>}
         {error && <div className="pill bad compute-error">{error}</div>}
