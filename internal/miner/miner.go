@@ -2,7 +2,9 @@ package miner
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"math"
 	"log"
 	"time"
 
