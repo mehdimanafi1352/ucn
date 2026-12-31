@@ -53,3 +53,27 @@ func TestHostRejectsUnboundAndAcceptsBoundPeerEnvelope(t *testing.T) {
 		t.Fatal("receiver did not accept authenticated envelope before timeout")
 	}
 }
+
+func TestHostTransportPeerIDPersistsAcrossRestart(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	kp, err := crypto.GenerateMLDSA65KeyPair()
+	if err != nil { t.Fatal(err) }
+	identityPath := filepath.Join(t.TempDir(), "stable-node.id")
+	cfg := HostConfig{
+		ListenAddrs: []string{"/ip4/127.0.0.1/tcp/0"},
+		Identity: kp,
+		IdentityPath: identityPath,
+		ChainID: "ucn-testnet-1",
+	}
+	first, err := NewHost(ctx, cfg)
+	if err != nil { t.Fatal(err) }
+	firstID := first.PeerID()
+	if err := first.Close(); err != nil { t.Fatal(err) }
+	second, err := NewHost(ctx, cfg)
+	if err != nil { t.Fatal(err) }
+	defer second.Close()
+	if second.PeerID() != firstID {
+		t.Fatalf("transport peer ID changed across restart: first=%s second=%s", firstID, second.PeerID())
+	}
+}
