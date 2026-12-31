@@ -41,6 +41,8 @@ type Node struct {
 	cpStore *checkpoint.Store
 
 	mempool      []*ledger.Transaction
+	seenTx       map[[32]byte]struct{}
+	seenTxOrder  [][32]byte
 	mu           sync.Mutex
 	blocks       []*consensus.Block
 	height       uint64
@@ -103,6 +105,7 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 		cpStore:      cpStore,
 		currentDim:   cfg.Params.MatrixDimBase,
 		futureBlocks: make(map[uint64]*consensus.Block),
+		seenTx:       make(map[[32]byte]struct{}),
 		forkBlocks:   make(map[[32]byte]*consensus.Block),
 		children:     make(map[[32]byte][][32]byte),
 		byHeight:     make(map[uint64][][32]byte),
@@ -252,9 +255,13 @@ func (n *Node) SubmitTransaction(ctx context.Context, tx *ledger.Transaction) er
 		return fmt.Errorf("invalid tx: %w", err)
 	}
 	n.mu.Lock()
-	if !n.hasMempoolTxLocked(ledger.TxHash(tx)) {
-		n.mempool = append(n.mempool, tx)
+	txHash := ledger.TxHash(tx)
+	if _, seen := n.seenTx[txHash]; seen {
+		n.mu.Unlock()
+		return nil
 	}
+	n.markTxSeenLocked(txHash)
+	n.mempool = append(n.mempool, tx)
 	n.mu.Unlock()
 	log.Printf("[mempool] accepted tx from %x nonce=%d amount=%s", tx.From[:4], tx.Nonce, tx.Amount.String())
 	env, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgTx, tx)
@@ -355,6 +362,35 @@ func (n *Node) hasMempoolTxLocked(hash [32]byte) bool {
 	return false
 }
 
+// markTxSeenLocked bounds duplicate-relay memory while preventing gossip loops.
+func (n *Node) markTxSeenLocked(hash [32]byte) {
+	if n.seenTx == nil {
+		n.seenTx = make(map[[32]byte]struct{})
+	}
+	if _, ok := n.seenTx[hash]; ok {
+		return
+	}
+	const maxSeenTransactions = 10000
+	if len(n.seenTxOrder) >= maxSeenTransactions {
+		oldest := n.seenTxOrder[0]
+		n.seenTxOrder = n.seenTxOrder[1:]
+		delete(n.seenTx, oldest)
+	}
+	n.seenTx[hash] = struct{}{}
+	n.seenTxOrder = append(n.seenTxOrder, hash)
+}
+
+// SyncFromPeers requests the first missing canonical block from each connected
+// peer. Sequential responses advance the sync cursor without an unbounded burst.
+func (n *Node) SyncFromPeers(ctx context.Context) {
+	n.mu.Lock()
+	next := n.height + 1
+	n.mu.Unlock()
+	for _, p := range n.host.Peers() {
+		n.requestSync(ctx, p, next)
+	}
+}
+
 func (n *Node) MempoolTransactions() []*ledger.Transaction {
 	n.mu.Lock()
 	pool := append([]*ledger.Transaction(nil), n.mempool...)
@@ -411,11 +447,16 @@ func (n *Node) onTx(ctx context.Context, from peer.ID, env *p2p.Envelope) {
 		return
 	}
 	n.mu.Lock()
-	if !n.hasMempoolTxLocked(ledger.TxHash(&tx)) {
-		n.mempool = append(n.mempool, &tx)
+	txHash := ledger.TxHash(&tx)
+	if _, seen := n.seenTx[txHash]; seen {
+		n.mu.Unlock()
+		return
 	}
+	n.markTxSeenLocked(txHash)
+	n.mempool = append(n.mempool, &tx)
 	n.mu.Unlock()
 	log.Printf("[p2p] accepted tx from %s nonce=%d", from.ShortString(), tx.Nonce)
+	n.host.BroadcastExcept(ctx, from, env)
 }
 
 func (n *Node) onBlock(ctx context.Context, from peer.ID, env *p2p.Envelope) {
@@ -452,6 +493,7 @@ func (n *Node) onBlock(ctx context.Context, from peer.ID, env *p2p.Envelope) {
 	}
 	n.addToForkTree(&b)
 	n.head = b.Hash
+	n.host.BroadcastExcept(ctx, from, env)
 }
 
 func (n *Node) requestSync(ctx context.Context, from peer.ID, fromHeight uint64) {
@@ -508,6 +550,7 @@ func (n *Node) onBlkResp(ctx context.Context, from peer.ID, env *p2p.Envelope) {
 	if err := n.applyBlock(&b); err != nil {
 		return
 	}
+	n.host.BroadcastExcept(ctx, from, env)
 	n.requestSync(ctx, from, b.Height+1)
 }
 
