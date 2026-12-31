@@ -17,11 +17,13 @@ export default function Dashboard() {
   const [peers, setPeers] = useState([])
   const [online, setOnline] = useState(false)
   const [updated, setUpdated] = useState(null)
+  const [heightHistory, setHeightHistory] = useState([])
 
   const load = useCallback(async () => {
     try {
       const h = await api.status()
       setHealth(h)
+      setHeightHistory(previous => [...previous, Number(h.height) || 0].slice(-24))
       const p = await api.peers().catch(() => ({ peers: [] }))
       setPeers(Array.isArray(p.peers) ? p.peers : [])
       setOnline(true)
@@ -38,6 +40,12 @@ export default function Dashboard() {
   const height = health?.height ?? 0
   const mempool = health?.mempool ?? 0
   const diffBits = health?.difficultyBits ?? 0
+  const chartPoints = heightHistory.map((v, i) => {
+    const min = Math.min(...heightHistory), max = Math.max(...heightHistory)
+    const x = heightHistory.length < 2 ? 50 : (i / (heightHistory.length - 1)) * 100
+    const y = max === min ? 48 : 88 - ((v - min) / (max - min)) * 76
+    return `${x},${y}`
+  }).join(' ')
 
   return (
     <div className="dashboard">
@@ -53,6 +61,7 @@ export default function Dashboard() {
         <Metric label={t('difficulty')} value={diffBits} unit=" bits" icon="⌁" hint={`Matrix Dim: ${health?.dim ?? '—'}`} tone="metric-amber" />
       </div>
 
+      <section className="panel height-chart-panel"><div className="panel-heading"><div><div className="section-eyebrow">CHAIN PROGRESS</div><h3>روند ارتفاع زنجیره</h3></div><span className="peer-count">نمونه‌های زندهٔ همین نشست</span></div><div className="height-chart"><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="نمودار تغییر ارتفاع زنجیره"><defs><linearGradient id="ucnHeightFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="var(--accent)" stopOpacity=".28"/><stop offset="100%" stopColor="var(--accent)" stopOpacity="0"/></linearGradient></defs>{heightHistory.length > 1 && <><polygon points={`0,100 ${chartPoints} 100,100`} fill="url(#ucnHeightFill)"/><polyline points={chartPoints} fill="none" stroke="var(--accent)" strokeWidth="1.8" vectorEffect="non-scaling-stroke" strokeLinecap="round" strokeLinejoin="round"/></> }</svg><div className="height-chart-label"><span>ارتفاع فعلی</span><strong>#{height}</strong></div></div></section>
       <div className="dash-panels dashboard-panels">
         <section className="panel network-panel">
           <div className="panel-heading"><div><div className="section-eyebrow">NODE DETAILS</div><h3>{t('networkStatus')}</h3></div><span className="live-mark"><i /> LIVE</span></div>
