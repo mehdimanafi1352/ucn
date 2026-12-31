@@ -73,8 +73,8 @@ func ComputeID(taskType TaskType, commitment [32]byte, creator []byte, createdAt
 }
 
 func NewTask(t TaskType, creator, nonce, payload, meta []byte, payloadRef, modelRef, inputRef string, deadline time.Duration) (*Task, error) {
-	if deadline <= 0 || deadline > 24*time.Hour {
-		return nil, errors.New("task: deadline must be between zero and 24 hours")
+	if deadline <= 0 {
+		return nil, errors.New("task: deadline must be positive")
 	}
 	if len(payloadRef) == 0 || len(payloadRef) > 2<<20 || len(meta) > 64<<10 {
 		return nil, errors.New("task: payload or metadata size out of bounds")
