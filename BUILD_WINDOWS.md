@@ -1,56 +1,68 @@
 # UCN — Build on Windows
 
-## دریافت شاخه مستقل
+این راهنما فقط برای شاخه مرجع پروتکل فعلی است:
+
+`protocol/third-gen-post-quantum-useful-consensus`
+
+## دریافت کد
 
 در PowerShell:
 
 ```powershell
 cd D:\
-git clone --branch work/ucn-ui-and-core-fixes --single-branch https://github.com/mehdimanafi1352/ucn.git ucn-ui-build
-cd D:\ucn-ui-build
+git clone --branch protocol/third-gen-post-quantum-useful-consensus --single-branch https://github.com/mehdimanafi1352/ucn.git ucn
+cd D:\ucn
 ```
 
-اگر مخزن از قبل روی سیستم موجود است:
+برای به‌روزرسانی نسخه موجود:
 
 ```powershell
 cd D:\ucn
 git fetch origin
-git switch --create work/ucn-ui-and-core-fixes --track origin/work/ucn-ui-and-core-fixes
+git switch protocol/third-gen-post-quantum-useful-consensus
+git pull --ff-only origin protocol/third-gen-post-quantum-useful-consensus
 ```
 
-## ساخت رابط گرافیکی
+## ساخت رابط گرافیکی و نود مستقل
 
-نیازمند Node.js LTS و npm:
+پیش‌نیازها: Go نسخه تعیین‌شده در `go.mod`، Node.js 20 و npm.
 
 ```powershell
-cd D:\ucn-ui-build\ui
+cd D:\ucn
+go test ./...
+
+cd D:\ucn\ui
 npm ci
 npm run build
+
+cd D:\ucn
+New-Item -ItemType Directory -Force internal\node\web, dist | Out-Null
+Copy-Item -Path ui\dist\* -Destination internal\node\web\ -Recurse -Force
+go build -trimpath -ldflags="-s -w" -o dist\ucnd-windows-amd64.exe .\cmd\ucnd
 ```
 
-خروجی رابط در `ui\dist` قرار می‌گیرد.
+فایل اجرایی مستقل در مسیر `dist\ucnd-windows-amd64.exe` ساخته می‌شود و رابط گرافیکی را داخل خود دارد.
 
-## ساخت نود ویندوز
-
-نیازمند Go مطابق نسخه درج‌شده در `go.mod`:
+## اجرای نود
 
 ```powershell
-cd D:\ucn-ui-build
-go test ./...
-go build -trimpath -o .\dist\ucnd.exe .\cmd\ucnd
+cd D:\ucn
+.\dist\ucnd-windows-amd64.exe -chain ucn-testnet-1 -db .\data\ucn-testnet.db -key .\data\node.key -identity .\data\node.id -port 4001 -rpc 127.0.0.1:8545
 ```
+
+رابط و RPC از نشانی `http://127.0.0.1:8545/` در دسترس هستند. برای شروع استخراج، کیف پول را در رابط باز کنید و از بخش Mining استفاده کنید؛ کلید خصوصی به رابط ارسال نمی‌شود.
 
 ## اجرای رابط در حالت توسعه
 
-ترمینال اول: نود UCN را با RPC محلی روی `127.0.0.1:8545` اجرا کنید.
+ترمینال اول: نود را با RPC محلی روی `127.0.0.1:8545` اجرا کنید.
 
 ترمینال دوم:
 
 ```powershell
-cd D:\ucn-ui-build\ui
-npm run dev
+cd D:\ucn\ui
+npx vite --host 127.0.0.1 --port 3100
 ```
 
-سپس نشانی `http://127.0.0.1:3100` را باز کنید.
+سپس `http://127.0.0.1:3100` را باز کنید. رابط توسعه درخواست‌های `/api` را به RPC محلی نود روی پورت 8545 هدایت می‌کند.
 
-> رابط ماین برای شروع استخراج به کیف پول بازشده نیاز دارد. کلید عمومی از مسیر محلی `/wallet/proof` خوانده می‌شود و کلید خصوصی در رابط نمایش داده یا ارسال نمی‌شود.
+> داده‌های نود و کلیدها را قبل از تغییر نسخه یا جابه‌جایی دیتابیس پشتیبان‌گیری کنید. پروتکل v2 و Genesis آن با دیتابیس v1 سازگار نیست؛ برای راه‌اندازی v2 از مسیر دیتابیس جداگانه استفاده کنید.
