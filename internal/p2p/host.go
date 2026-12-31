@@ -31,6 +31,8 @@ type Host struct {
 	H            host.Host
 	Identity     *crypto.MLDSAKeyPair
 	IdentityPath string // path to Ed25519 identity file (optional)
+	transportIdentity libp2pcrypto.PrivKey
+	chainID string
 	rl           *rateLimiter
 	handlers     map[MsgType]Handler
 	mu           sync.RWMutex
