@@ -12,6 +12,7 @@ import (
 	"github.com/ucn/ucn/internal/genesis"
 	"github.com/ucn/ucn/internal/ledger"
 	"github.com/ucn/ucn/internal/miner"
+	"github.com/ucn/ucn/internal/p2p"
 	"github.com/ucn/ucn/internal/task"
 )
 
@@ -59,6 +60,13 @@ func TestPeerSyncDownloadsBoundedBlockBatch(t *testing.T) {
 	source := newNode("source", producer)
 	target := newNode("target", receiver)
 	idlePeer := newNode("idle-peer", idlePeerKey)
+
+	pendingTask := makeSyncTestTask(t, producer, 9)
+	pendingTask.Status = task.StatusPending
+	pendingTask.Worker = nil
+	if err := source.store.PutTask(pendingTask); err != nil { t.Fatal(err) }
+	source.pool.Add(pendingTask)
+
 	m := &miner.Miner{KP: producer, ChainID: genesis.Testnet.ChainID, Params: genesis.Testnet.Params, RewardPub: producer.Public.Bytes()}
 
 	for height := uint64(1); height <= 3; height++ {
@@ -76,6 +84,18 @@ func TestPeerSyncDownloadsBoundedBlockBatch(t *testing.T) {
 	}
 	if err := target.Host().H.Connect(ctx, peer.AddrInfo{ID: source.Host().PeerID(), Addrs: source.Host().Addrs()}); err != nil {
 		t.Fatalf("connect target to source: %v", err)
+	}
+	taskEnvelope, err := p2p.NewEnvelope(producer, p2p.MsgTask, pendingTask)
+	if err != nil { t.Fatal(err) }
+	source.Host().Broadcast(ctx, taskEnvelope)
+	for target.pool.Size() == 0 {
+		select {
+		case <-ctx.Done(): t.Fatal("pending task was not gossiped to target")
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	if _, err := target.store.GetTask(pendingTask.ID); err != nil {
+		t.Fatalf("gossiped task was not persisted: %v", err)
 	}
 	target.SyncFromPeers(ctx)
 	for target.Height() < 3 {
