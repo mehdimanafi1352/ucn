@@ -182,7 +182,12 @@ func (n *Node) runMiner(ctx context.Context, rewardPub []byte, dim int) {
 				_ = n.store.PutTask(tk)
 			}
 		} else {
-			blk, err = m.MineOne(ctx, h+1, prev, dim, n.MempoolTransactions()...)
+			txs := n.MempoolTransactions()
+			if len(txs) == 0 {
+				select { case <-ctx.Done(): return; case <-time.After(time.Second): }
+				continue
+			}
+			blk, err = m.MineOne(ctx, h+1, prev, dim, txs...)
 		}
 		if err != nil {
 			select {
@@ -265,7 +270,12 @@ func (n *Node) runMinerWithKey(ctx context.Context, rewardPub []byte, dim int, m
         }
         n.mu.Lock(); h := n.height; prev := n.prev; n.mu.Unlock()
         m.Params = n.paramsForHeight(h + 1)
-        blk, err := m.MineOne(ctx, h+1, prev, dim, n.MempoolTransactions()...)
+        txs := n.MempoolTransactions()
+		if len(txs) == 0 {
+			select { case <-ctx.Done(): return; case <-time.After(time.Second): }
+			continue
+		}
+		blk, err := m.MineOne(ctx, h+1, prev, dim, txs...)
         if err != nil {
             select { case <-ctx.Done(): return; case <-time.After(10 * time.Millisecond): }
             continue
