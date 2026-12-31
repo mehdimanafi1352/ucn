@@ -57,6 +57,7 @@ func cloneTask(t *task.Task) *task.Task {
 	out.Worker = append([]byte(nil), t.Worker...)
 	out.Nonce = append([]byte(nil), t.Nonce...)
 	out.Proof = append([]byte(nil), t.Proof...)
+	out.Meta = append([]byte(nil), t.Meta...)
 	return &out
 }
 
@@ -64,7 +65,7 @@ func taskMemorySize(t *task.Task) int64 {
 	if t == nil {
 		return 0
 	}
-	return int64(len(t.PayloadRef) + len(t.Proof) + len(t.ResultRef) + len(t.Creator) + len(t.Nonce) + len(t.Worker))
+	return int64(len(t.PayloadRef) + len(t.Proof) + len(t.ResultRef) + len(t.Creator) + len(t.Nonce) + len(t.Worker) + len(t.Meta) + len(t.ModelRef) + len(t.InputRef) + len(t.OutputRef))
 }
 
 func (p *Pool) Add(t *task.Task) error {
