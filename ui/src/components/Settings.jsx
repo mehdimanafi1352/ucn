@@ -21,7 +21,8 @@ export default function Settings({ onSaved, theme, setTheme, accent, setAccent, 
     setMsg(null); setErr(null)
     setBase(url.trim())
     try {
-      await api.status()
+      const nodeStatus = await api.status()
+      setHealth(nodeStatus)
       setMsg('اتصال موفق بود')
       onSaved?.()
     } catch (e) { setErr('اتصال ناموفق: ' + e.message) }
