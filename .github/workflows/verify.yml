@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - work/ucn-ui-and-core-fixes
+      - ui/redesign-reference-dashboard
   pull_request:
     branches:
       - main
