@@ -2,11 +2,8 @@ package miner
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/json"
 	"fmt"
 	"log"
-	"math"
 	"time"
 
 	"github.com/ucn/ucn/internal/consensus"
@@ -23,86 +20,26 @@ type Miner struct {
 	RewardPub []byte
 }
 
+// MineOne creates a transaction-only block. It never invents synthetic
+// matrix tasks; useful-compute rewards are reserved for real client work.
 func (m *Miner) MineOne(ctx context.Context, height uint64, prevHash [32]byte, dim int, txs ...*ledger.Transaction) (*consensus.Block, error) {
-	n := dim
-	a := make([]uint32, n*n)
-	b := make([]uint32, n*n)
-	buf := make([]byte, n*n*4)
-	if _, err := rand.Read(buf); err != nil {
-		return nil, err
-	}
-	for i := 0; i < n*n; i++ {
-		a[i] = uint32(buf[i*4])<<24 | uint32(buf[i*4+1])<<16 | uint32(buf[i*4+2])<<8 | uint32(buf[i*4+3])
-	}
-	if _, err := rand.Read(buf); err != nil {
-		return nil, err
-	}
-	for i := 0; i < n*n; i++ {
-		b[i] = uint32(buf[i*4])<<24 | uint32(buf[i*4+1])<<16 | uint32(buf[i*4+2])<<8 | uint32(buf[i*4+3])
-	}
-	select {
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	default:
-	}
-	mt, err := verify.NewMatMulTask(n, a, b)
-	if err != nil {
-		return nil, err
-	}
-	c := mt.Compute()
-	resultHash := verify.HashResult(c)
-
-	nonce := make([]byte, 16)
-	if _, err := rand.Read(nonce); err != nil {
-		return nil, err
-	}
-	meta := []byte(`{"kind":"matmul","auto":true}`)
-	payloadJSON, _ := json.Marshal(struct {
-		A []uint32 `json:"a"`
-		B []uint32 `json:"b"`
-	}{a, b})
-	tk, err := task.NewTask(task.TaskTypeMatMul, m.KP.Public.Bytes(), nonce, []byte("auto"), meta, string(payloadJSON), "", "", time.Minute)
-	if err != nil {
-		return nil, err
-	}
-	if err := tk.Assign(m.KP.Public.Bytes()); err != nil {
-		return nil, err
-	}
-	if err := tk.Complete(resultHash, "", nil); err != nil {
-		return nil, err
-	}
-	if err := tk.Verify(); err != nil {
-		return nil, err
-	}
-
+	if len(txs) == 0 { return nil, consensus.ErrNoValidTasks }
+	if dim < m.Params.MinDim { dim = m.Params.MinDim }
+	if dim > m.Params.MaxDim { dim = m.Params.MaxDim }
 	rewardPub := m.RewardPub
-	if len(rewardPub) == 0 {
-		rewardPub = m.KP.Public.Bytes()
-	}
-	pr := consensus.Proposal{Producer: m.KP.Public.Bytes(), Tasks: []*task.Task{tk}, Dim: n, Transactions: txs, RewardAddress: rewardPub}
-	blk, err := consensus.BuildBlock(m.Params, height, prevHash, time.Now().Unix(), n, pr)
-	if err != nil {
-		return nil, err
-	}
+	if len(rewardPub) == 0 { rewardPub = m.KP.Public.Bytes() }
+	pr := consensus.Proposal{Producer: m.KP.Public.Bytes(), Dim: dim, Transactions: txs, RewardAddress: rewardPub}
+	blk, err := consensus.BuildBlock(m.Params, height, prevHash, time.Now().Unix(), dim, pr)
+	if err != nil { return nil, err }
 	for nonce := uint64(0); ; nonce++ {
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		default:
-		}
+		select { case <-ctx.Done(): return nil, ctx.Err(); default: }
 		blk.Nonce = nonce
 		blk.Hash = consensus.HashBlock(blk)
-		if consensus.MeetsDifficulty(blk.Hash, blk.DifficultyBits) {
-			break
-		}
-		if nonce == ^uint64(0) {
-			return nil, fmt.Errorf("nonce space exhausted")
-		}
+		if consensus.MeetsDifficulty(blk.Hash, blk.DifficultyBits) { break }
+		if nonce == ^uint64(0) { return nil, fmt.Errorf("nonce space exhausted") }
 	}
-	if err := consensus.SignBlock(m.KP, blk); err != nil {
-		return nil, err
-	}
-	log.Printf("[miner] produced block height=%d dim=%d reward=%d", blk.Height, blk.Dim, blk.Reward)
+	if err := consensus.SignBlock(m.KP, blk); err != nil { return nil, err }
+	log.Printf("[miner] produced transaction block height=%d dim=%d reward=%d txs=%d", blk.Height, blk.Dim, blk.Reward, len(blk.Transactions))
 	return blk, nil
 }
 
