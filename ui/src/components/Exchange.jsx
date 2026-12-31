@@ -54,9 +54,7 @@ export default function Exchange() {
         parseAmount(settleFee || '0'),
         0
       )
-      setMsg('تسویه انجام شد: ' + (r.txhash || ''))
-      const next = orders.filter(o => o.id !== selected.id)
-      setOrders(next); saveOrders(next)
+      setMsg('تراکنش به نود ارسال شد؛ تأیید در بلاک هنوز بررسی نشده: ' + (r.txhash || ''))
       setSelected(null)
     } catch (e) { setErr('خطا در تسویه: ' + e.message) }
   }
@@ -75,7 +73,7 @@ export default function Exchange() {
         <Chart />
       </div>
       <div className="glass card span-2">
-        <div className="card-header"><h3 className="card-title">💱 سفارش جدید UCN</h3></div>
+        <div className="card-header"><h3 className="card-title">💱 ثبت سفارش محلی UCN</h3><span className="pill warn">فقط همین مرورگر</span></div><p className="muted">این فهرست دفتر سفارش مشترک شبکه یا موتور تطبیق نیست؛ سفارش‌ها فقط در حافظهٔ مرورگر ذخیره می‌شوند. تسویه، یک تراکنش مستقیم به آدرس مالک سفارش ارسال می‌کند و تطبیق دوطرفه انجام نمی‌دهد.</p>
         <div className="row">
           <select className="input" value={side} onChange={e => setSide(e.target.value)} style={{ maxWidth: 120 }}>
             <option value="buy">خرید</option>
@@ -98,7 +96,7 @@ export default function Exchange() {
           <div key={o.id} className="row" style={{ justifyContent: 'space-between', padding: 8, borderBottom: '1px solid var(--border)' }}>
             <span><strong>{o.amount}</strong> @ {o.price}</span>
             <div className="row">
-              <button className="btn btn-sm" onClick={() => { setSelected(o); setSettleTo(o.owner); setSettleAmount(o.amount) }}>تسویه</button>
+              <button className="btn btn-sm" onClick={() => { setSelected(o); setSettleTo(o.owner); setSettleAmount(o.amount) }}>ارسال مستقیم</button>
               <button className="btn btn-sm btn-danger" onClick={() => remove(o.id)}>حذف</button>
             </div>
           </div>
