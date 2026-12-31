@@ -87,13 +87,33 @@ func (h *Host) Connect(ctx context.Context, addr string) error {
 }
 
 func (h *Host) Broadcast(ctx context.Context, env *Envelope) {
+	h.BroadcastExcept(ctx, "", env)
+}
+
+// BroadcastExcept relays an authenticated envelope to every connected peer
+// except the peer it was received from. The original signature is preserved.
+func (h *Host) BroadcastExcept(ctx context.Context, except peer.ID, env *Envelope) {
+	if env == nil {
+		return
+	}
 	data, err := env.Encode()
 	if err != nil {
 		return
 	}
 	for _, p := range h.H.Network().Peers() {
-		go h.sendTo(ctx, p, data)
+		if except != "" && p == except {
+			continue
+		}
+		peerID := p
+		go func() {
+			_ = h.sendTo(ctx, peerID, data)
+		}()
 	}
+}
+
+// Peers returns a snapshot of currently connected peer IDs.
+func (h *Host) Peers() []peer.ID {
+	return append([]peer.ID(nil), h.H.Network().Peers()...)
 }
 
 func (h *Host) SendTo(ctx context.Context, p peer.ID, env *Envelope) error {
