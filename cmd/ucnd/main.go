@@ -34,7 +34,7 @@ func main() {
 	dim := flag.Int("dim", 128, "matmul dimension for built-in miner")
 	var peers multiFlag
 	flag.Var(&peers, "peer", "peer multiaddr (repeatable)")
-	identityPath := flag.String("identity", "node.id", "libp2p Ed25519 identity file")
+	identityPath := flag.String("identity", "node.id", "libp2p Ed25519 identity file")\n\tnoBrowser := flag.Bool("no-browser", false, "do not open the local node UI automatically")
 	flag.Parse()
 
 	logx.Info("Starting UCN node process")
@@ -133,6 +133,73 @@ func main() {
 	if err := n.Start(ctx); err != nil {
 		logx.Error("start: %v", err)
 	}
+}
+
+
+func localUIURL(rpcAddr string) (string, error) {
+	host, port, err := net.SplitHostPort(rpcAddr)
+	if err != nil {
+		return "", fmt.Errorf("invalid RPC address %q: %w", rpcAddr, err)
+	}
+	switch host {
+	case "", "0.0.0.0", "::", "[::]":
+		host = "127.0.0.1"
+	}
+	return "http://" + net.JoinHostPort(host, port) + "/", nil
+}
+
+func openUIWhenReady(ctx context.Context, rpcAddr string) {
+	uiURL, err := localUIURL(rpcAddr)
+	if err != nil {
+		log.Printf("[ui] cannot determine local UI address: %v", err)
+		return
+	}
+	log.Printf("[ui] waiting for node API at %s", uiURL)
+	client := &http.Client{Timeout: time.Second}
+	deadline, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	ticker := time.NewTicker(250 * time.Millisecond)
+	defer ticker.Stop()
+
+	for {
+		req, reqErr := http.NewRequestWithContext(deadline, http.MethodGet, uiURL+"api/health", nil)
+		if reqErr == nil {
+			resp, getErr := client.Do(req)
+			if getErr == nil {
+				resp.Body.Close()
+				if resp.StatusCode == http.StatusOK {
+					if err := launchBrowser(uiURL); err != nil {
+						log.Printf("[ui] browser could not be opened: %v; open %s manually", err, uiURL)
+					} else {
+						log.Printf("[ui] opened %s", uiURL)
+					}
+					return
+				}
+			}
+		}
+		select {
+		case <-deadline.Done():
+			if ctx.Err() == nil {
+				log.Printf("[ui] node API did not become ready; open %s manually", uiURL)
+			}
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func launchBrowser(target string) error {
+	var command string
+	var args []string
+	switch runtime.GOOS {
+	case "windows":
+		command, args = "rundll32.exe", []string{"url.dll,FileProtocolHandler", target}
+	case "darwin":
+		command, args = "open", []string{target}
+	default:
+		command, args = "xdg-open", []string{target}
+	}
+	return exec.Command(command, args...).Start()
 }
 
 func loadOrCreateKey(path string) (*crypto.MLDSAKeyPair, error) {
