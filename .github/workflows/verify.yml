@@ -26,6 +26,13 @@ jobs:
       - name: Build UI
         working-directory: ui
         run: npm run build
+      - name: Upload production UI
+        uses: actions/upload-artifact@v4
+        with:
+          name: ucn-ui-dist
+          path: ui/dist/
+          if-no-files-found: error
+          retention-days: 7
 
   go-test:
     runs-on: ubuntu-latest
@@ -39,3 +46,30 @@ jobs:
         run: go test ./...
       - name: Build node
         run: go build ./cmd/ucnd
+
+  windows-package:
+    needs: [ui-build, go-test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Download production UI
+        uses: actions/download-artifact@v4
+        with:
+          name: ucn-ui-dist
+          path: ui/dist/
+      - name: Embed UI and build Windows node
+        run: |
+          mkdir -p internal/node/web artifacts
+          cp -a ui/dist/. internal/node/web/
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o artifacts/ucnd-windows-amd64.exe ./cmd/ucnd
+      - name: Upload standalone Windows executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: ucn-node-windows-amd64
+          path: artifacts/ucnd-windows-amd64.exe
+          if-no-files-found: error
+          retention-days: 30
