@@ -44,6 +44,8 @@ type Node struct {
 	mempool      []*ledger.Transaction
 	seenTx       map[[32]byte]struct{}
 	seenTxOrder  [][32]byte
+	seenTasks    map[[32]byte]struct{}
+	seenTaskOrder [][32]byte
 	mu           sync.Mutex
 	syncMu       sync.Mutex
 	syncLoopStarted bool
@@ -109,6 +111,7 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 		currentDim:   cfg.Params.MatrixDimBase,
 		futureBlocks: make(map[uint64]*consensus.Block),
 		seenTx:       make(map[[32]byte]struct{}),
+		seenTasks:    make(map[[32]byte]struct{}),
 		forkBlocks:   make(map[[32]byte]*consensus.Block),
 		children:     make(map[[32]byte][][32]byte),
 		byHeight:     make(map[uint64][][32]byte),
@@ -124,6 +127,7 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 			if tk == nil {
 				continue
 			}
+			n.markTaskSeenLocked(tk.ID)
 			if tk.Deadline > 0 && tk.Deadline <= now {
 				tk.Status = task.StatusExpired
 				_ = store.PutTask(tk)
@@ -152,6 +156,7 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 	host.Register(p2p.MsgBlock, n.onBlock)
 	host.Register(p2p.MsgGetBlk, n.onGetBlk)
 	host.Register(p2p.MsgBlkResp, n.onBlkResp)
+	host.Register(p2p.MsgTask, n.onTask)
 
 	gen, err := genesis.NetworkByChainID(cfg.ChainID)
 	if err != nil {
@@ -481,6 +486,41 @@ func (n *Node) MempoolTransactions() []*ledger.Transaction {
 		accepted = append(accepted, tx)
 	}
 	return accepted
+}
+
+
+func (n *Node) markTaskSeenLocked(id [32]byte) bool {
+	if n.seenTasks == nil { n.seenTasks = make(map[[32]byte]struct{}) }
+	if _, exists := n.seenTasks[id]; exists { return false }
+	const maxSeenTasks = 10000
+	if len(n.seenTaskOrder) >= maxSeenTasks {
+		oldest := n.seenTaskOrder[0]
+		n.seenTaskOrder = n.seenTaskOrder[1:]
+		delete(n.seenTasks, oldest)
+	}
+	n.seenTasks[id] = struct{}{}
+	n.seenTaskOrder = append(n.seenTaskOrder, id)
+	return true
+}
+
+func (n *Node) onTask(ctx context.Context, from peer.ID, env *p2p.Envelope) {
+	var tk task.Task
+	if err := json.Unmarshal(env.Payload, &tk); err != nil { return }
+	if err := n.validatePendingTask(&tk); err != nil {
+		log.Printf("[p2p] rejected task from %s: %v", from.ShortString(), err)
+		return
+	}
+	if n.pool.Size() >= 10000 { return }
+	if err := n.store.PutTask(&tk); err != nil {
+		log.Printf("[p2p] persist task %x: %v", tk.ID[:4], err)
+		return
+	}
+	n.mu.Lock()
+	fresh := n.markTaskSeenLocked(tk.ID)
+	n.mu.Unlock()
+	if !fresh { return }
+	n.pool.Add(&tk)
+	n.host.BroadcastExcept(ctx, from, env)
 }
 
 func (n *Node) onTx(ctx context.Context, from peer.ID, env *p2p.Envelope) {
