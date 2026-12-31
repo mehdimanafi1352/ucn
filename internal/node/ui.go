@@ -1,29 +1,42 @@
 package node
 
 import (
+	"embed"
+	"io/fs"
 	"net/http"
-	"os"
-	"path/filepath"
+	"path"
+	"strings"
 )
 
-// serveUI serves the local GUI from internal/ui/ (relative to working dir).
-// No embed: the HTML files are read from disk at runtime so they can be
-// edited without recompiling.
+// The production React build is copied here by the release workflow.
+// A placeholder index.html is kept in source so plain Go tests still compile.
+//go:embed web/*
+var embeddedUI embed.FS
+
+// serveUI serves the embedded single-page application without Node.js or npm.
 func (n *Node) serveUI(mux *http.ServeMux) {
-	root := filepath.Join("internal", "ui")
-	if _, err := os.Stat(root); err != nil {
+	uiFS, err := fs.Sub(embeddedUI, "web")
+	if err != nil {
 		return
 	}
-	fs := http.FileServer(http.Dir(root))
-	mux.Handle("/ui/", http.StripPrefix("/ui/", fs))
-	mux.HandleFunc("/ui/wallet.html", func(w http.ResponseWriter, r *http.Request) {
-		http.ServeFile(w, r, filepath.Join("internal", "walletui", "index.html"))
-	})
+	files := http.FileServer(http.FS(uiFS))
+
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/" {
-			http.Redirect(w, r, "/ui/dashboard.html", http.StatusFound)
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			http.NotFound(w, r)
 			return
 		}
-		http.NotFound(w, r)
+		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+		if name == "" || name == "." {
+			name = "index.html"
+		}
+		if info, statErr := fs.Stat(uiFS, name); statErr != nil || info.IsDir() {
+			name = "index.html"
+		}
+		clone := r.Clone(r.Context())
+		urlCopy := *r.URL
+		urlCopy.Path = "/" + name
+		clone.URL = &urlCopy
+		files.ServeHTTP(w, clone)
 	})
 }
