@@ -31,7 +31,10 @@ func (n *Node) serveWallet(mux *http.ServeMux) {
 			File string `json:"file"`
 			Pass string `json:"pass"`
 		}
-		json.NewDecoder(r.Body).Decode(&req)
+		if err := decodeJSONBody(w, r, &req, 1<<20); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body: " + err.Error()})
+			return
+		}
 		if req.File == "" {
 			req.File = "wallet.dat"
 		}
@@ -66,7 +69,10 @@ func (n *Node) serveWallet(mux *http.ServeMux) {
 			Pass     string `json:"pass"`
 			Mnemonic string `json:"mnemonic"`
 		}
-		json.NewDecoder(r.Body).Decode(&req)
+		if err := decodeJSONBody(w, r, &req, 1<<20); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body: " + err.Error()})
+			return
+		}
 		if req.File == "" {
 			req.File = "wallet.dat"
 		}
@@ -99,7 +105,10 @@ func (n *Node) serveWallet(mux *http.ServeMux) {
 			File string `json:"file"`
 			Pass string `json:"pass"`
 		}
-		json.NewDecoder(r.Body).Decode(&req)
+		if err := decodeJSONBody(w, r, &req, 1<<20); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body: " + err.Error()})
+			return
+		}
 		if req.File == "" {
 			req.File = "wallet.dat"
 		}
@@ -242,7 +251,10 @@ func (n *Node) serveWallet(mux *http.ServeMux) {
 			Fee    string `json:"fee"`
 			Nonce  uint64 `json:"nonce"`
 		}
-		json.NewDecoder(r.Body).Decode(&req)
+		if err := decodeJSONBody(w, r, &req, 1<<20); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body: " + err.Error()})
+			return
+		}
 		toBytes, err := hex.DecodeString(strings.TrimPrefix(req.To, "0x"))
 		if err != nil || len(toBytes) != 32 {
 			writeJSON(w, 400, map[string]string{"error": "bad to address"})
