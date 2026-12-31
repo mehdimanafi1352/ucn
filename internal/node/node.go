@@ -45,6 +45,8 @@ type Node struct {
 	seenTx       map[[32]byte]struct{}
 	seenTxOrder  [][32]byte
 	mu           sync.Mutex
+	syncMu       sync.Mutex
+	syncLoopStarted bool
 	blocks       []*consensus.Block
 	height       uint64
 	prev         [32]byte
@@ -399,9 +401,36 @@ func (n *Node) markTxSeenLocked(hash [32]byte) {
 	n.seenTxOrder = append(n.seenTxOrder, hash)
 }
 
-// SyncFromPeers requests the first missing canonical block from each connected
-// peer. Sequential responses advance the sync cursor without an unbounded burst.
+// SyncFromPeers starts a bounded retry loop and requests the next batch from
+// every connected peer. This provides peer fallback when a source disconnects
+// or fails to answer during catch-up.
 func (n *Node) SyncFromPeers(ctx context.Context) {
+	n.syncMu.Lock()
+	if !n.syncLoopStarted {
+		n.syncLoopStarted = true
+		go n.syncRetryLoop(ctx)
+	}
+	n.syncMu.Unlock()
+	n.requestNextBatchFromPeers(ctx)
+}
+
+func (n *Node) syncRetryLoop(ctx context.Context) {
+	ticker := time.NewTicker(10 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			n.syncMu.Lock()
+			n.syncLoopStarted = false
+			n.syncMu.Unlock()
+			return
+		case <-ticker.C:
+			n.requestNextBatchFromPeers(ctx)
+		}
+	}
+}
+
+func (n *Node) requestNextBatchFromPeers(ctx context.Context) {
 	n.mu.Lock()
 	next := n.height + 1
 	n.mu.Unlock()
@@ -591,9 +620,12 @@ func (n *Node) onBlkResp(ctx context.Context, from peer.ID, env *p2p.Envelope) {
 		}
 		applied++
 	}
-	if applied == 0 { return }
+	if applied == 0 {
+		n.requestNextBatchFromPeers(ctx)
+		return
+	}
 	n.host.BroadcastExcept(ctx, from, env)
-	n.requestSync(ctx, from, batch.Blocks[applied-1].Height+1)
+	n.requestNextBatchFromPeers(ctx)
 }
 
 // addToForkTree inserts a block into the in-memory fork tree.
