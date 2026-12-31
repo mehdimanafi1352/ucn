@@ -24,6 +24,7 @@ type HostConfig struct {
 	ListenAddrs  []string
 	Identity     *crypto.MLDSAKeyPair
 	IdentityPath string // path to Ed25519 identity file (optional)
+    ChainID string
 }
 
 type Host struct {
@@ -36,7 +37,10 @@ type Host struct {
 }
 
 func NewHost(ctx context.Context, cfg HostConfig) (*Host, error) {
-	idPriv, err := loadOrCreateEd25519Identity(cfg.IdentityPath)
+	if cfg.Identity == nil || cfg.ChainID == "" {
+        return nil, fmt.Errorf("p2p: ML-DSA identity and chain ID are required")
+    }
+    idPriv, err := loadOrCreateEd25519Identity(cfg.IdentityPath)
 	if err != nil {
 		return nil, fmt.Errorf("derive libp2p identity: %w", err)
 	}
@@ -57,6 +61,9 @@ func NewHost(ctx context.Context, cfg HostConfig) (*Host, error) {
 	host := &Host{
 		H:        h,
 		Identity: cfg.Identity,
+        IdentityPath: cfg.IdentityPath,
+        transportIdentity: idPriv,
+        chainID: cfg.ChainID,
 		rl:       newRateLimiter(64, 16),
 		handlers: make(map[MsgType]Handler),
 	}
@@ -96,10 +103,10 @@ func (h *Host) BroadcastExcept(ctx context.Context, except peer.ID, env *Envelop
 	if env == nil {
 		return
 	}
-	data, err := env.Encode()
-	if err != nil {
-		return
-	}
+	out, err := h.prepareEnvelope(env)
+    if err != nil { return }
+    data, err := out.Encode()
+    if err != nil { return }
 	for _, p := range h.H.Network().Peers() {
 		if except != "" && p == except {
 			continue
@@ -117,11 +124,25 @@ func (h *Host) Peers() []peer.ID {
 }
 
 func (h *Host) SendTo(ctx context.Context, p peer.ID, env *Envelope) error {
-	data, err := env.Encode()
-	if err != nil {
-		return err
-	}
-	return h.sendTo(ctx, p, data)
+	out, err := h.prepareEnvelope(env)
+    if err != nil { return err }
+    data, err := out.Encode()
+    if err != nil { return err }
+    return h.sendTo(ctx, p, data)
+}
+
+
+func (h *Host) prepareEnvelope(env *Envelope) (*Envelope, error) {
+    if env == nil { return nil, fmt.Errorf("p2p: nil envelope") }
+    if h.Identity == nil || h.transportIdentity == nil || h.chainID == "" {
+        return nil, fmt.Errorf("p2p: host identity binding is not configured")
+    }
+    // Every hop signs its own relay copy. The payload remains unchanged, while
+    // the immediate transport peer and ML-DSA sender identity are bound.
+    out := &Envelope{Type: env.Type, Payload: append([]byte(nil), env.Payload...)}
+    if err := out.Sign(h.Identity); err != nil { return nil, err }
+    if err := out.SignTransport(h.transportIdentity, h.chainID); err != nil { return nil, err }
+    return out, nil
 }
 
 func (h *Host) sendTo(ctx context.Context, p peer.ID, data []byte) error {
@@ -161,9 +182,8 @@ func (h *Host) onStream(s network.Stream) {
 		return
 	}
 	env, err := DecodeEnvelope(body)
-	if err != nil {
-		return
-	}
+	if err != nil { return }
+    if err := env.VerifyTransport(h.chainID, remote); err != nil { return }
 	h.mu.RLock()
 	fn := h.handlers[env.Type]
 	h.mu.RUnlock()
