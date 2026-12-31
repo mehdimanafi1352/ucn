@@ -24,7 +24,7 @@ export default function Gateway() {
   function createInvoice() {
     setErr(null); setMsg(null)
     if (!address) { setErr('کیف پول باز نیست'); return }
-    if (!amount) { setErr('مبلغ را وارد کنید'); return }
+    if (!amount || !Number.isFinite(Number(amount)) || Number(amount) <= 0) { setErr('مبلغ معتبر و بزرگ‌تر از صفر وارد کنید'); return }
     const inv = {
       id: 'INV-' + Date.now().toString(36),
       amount, description,
@@ -58,7 +58,7 @@ export default function Gateway() {
   return (
     <div className="grid">
       <div className="glass card span-2">
-        <div className="card-header"><h3 className="card-title">🏦 فاکتور پرداخت محلی</h3><span className="pill warn">بدون تأیید خودکار</span></div>
+        <div className="card-header"><h3 className="card-title">🏦 فاکتور پرداخت محلی</h3><span className="pill warn">بدون تأیید خودکار</span></div>\n        <p className="muted">فاکتورها فقط در همین مرورگر ذخیره می‌شوند. علامت‌گذاری پرداخت دستی است و از روی بلاکچین بررسی نمی‌شود.</p>
         <div className="row">
           <input className="input" placeholder="توضیح (اختیاری)"
                  value={description} onChange={e => setDescription(e.target.value)} style={{ flex: 2 }} />
@@ -87,7 +87,7 @@ export default function Gateway() {
           <div className="col" style={{ gap: 8 }}>
             <div><span className="label">به </span>{inv.owner.slice(0, 12)}…</div>
             {inv.description && <div><span className="label">توضیح </span>{inv.description}</div>}
-            <div><span className="label">مبلغ </span>{fmtAmount(inv.amount)} UCN</div>
+            <div><span className="label">مبلغ </span>{inv.amount} UCN</div>
             <div><span className="label">زمان </span>{new Date(inv.created).toLocaleString()}</div>
           </div>
           <div className="row" style={{ marginTop: 12 }}>
