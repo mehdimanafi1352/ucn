@@ -49,7 +49,9 @@ export default function Wallet({ onChange }) {
     if (!net) return
     if (!confirm(`تغییر شبکه به ${net.label}؟\n\nRPC: ${net.rpc}\n\nکیف پول فعلی بسته می‌شود.`)) return
     setBase(net.rpc)
-    // setBase triggers window.location.reload()
+    setNetwork(id)
+    setInfo(null)
+    setTxHistory([])
   }
 
   async function run() {
