@@ -2,12 +2,14 @@ package node
 
 import (
 	"context"
+	"errors"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/ucn/ucn/internal/consensus"
@@ -78,7 +80,22 @@ func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any, maxBytes in
 	return nil
 }
 
+func isLoopbackRPCAddr(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil || host == "" {
+		return false
+	}
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
 func (n *Node) StartRPC(ctx context.Context, addr string, onReady ...func()) error {
+	if !isLoopbackRPCAddr(addr) {
+		return fmt.Errorf("RPC must bind to loopback; expose it only through an authenticated reverse proxy")
+	}
 	mux := http.NewServeMux()
 	n.serveMine(mux)
 	n.serveTask(mux)
@@ -93,6 +110,11 @@ func (n *Node) StartRPC(ctx context.Context, addr string, onReady ...func()) err
 		}
 		var tx ledger.Transaction
 		if err := decodeJSONBody(w, r, &tx, 1<<20); err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				http.Error(w, "transaction request too large", http.StatusRequestEntityTooLarge)
+				return
+			}
 			http.Error(w, "bad json", http.StatusBadRequest)
 			return
 		}
@@ -111,6 +133,11 @@ func (n *Node) StartRPC(ctx context.Context, addr string, onReady ...func()) err
 		}
 		var b consensus.Block
 		if err := decodeJSONBody(w, r, &b, 4<<20); err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				http.Error(w, "block request too large", http.StatusRequestEntityTooLarge)
+				return
+			}
 			http.Error(w, "bad json", http.StatusBadRequest)
 			return
 		}
@@ -148,6 +175,10 @@ func (n *Node) StartRPC(ctx context.Context, addr string, onReady ...func()) err
 	})
 
 	mux.HandleFunc("/peers", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method", http.StatusMethodNotAllowed)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		var peers []string
 		for _, p := range n.Host().H.Network().Peers() {
@@ -157,6 +188,10 @@ func (n *Node) StartRPC(ctx context.Context, addr string, onReady ...func()) err
 	})
 
 	mux.HandleFunc("/checkpoints/latest", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method", http.StatusMethodNotAllowed)
+			return
+		}
 		cp, err := n.cpStore.Latest()
 		if err != nil {
 			http.Error(w, "no checkpoint yet", 404)
@@ -176,7 +211,7 @@ func (n *Node) StartRPC(ctx context.Context, addr string, onReady ...func()) err
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
 		IdleTimeout:       90 * time.Second,
-		MaxHeaderBytes:    1 << 20,
+		MaxHeaderBytes:    64 << 10,
 	}
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
