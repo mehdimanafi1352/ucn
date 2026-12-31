@@ -39,3 +39,31 @@ func TestDecodeJSONBodyAcceptsSingleValue(t *testing.T) {
 		t.Fatal("decoded value was not populated")
 	}
 }
+
+func TestCORSMiddlewareAllowsSameOrigin(t *testing.T) {
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	handler := corsMiddleware(next)
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8545/api/wallet/send", nil)
+	req.Header.Set("Origin", "http://127.0.0.1:8545")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("same-origin request rejected: status=%d body=%q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestCORSMiddlewareRejectsForeignOrigin(t *testing.T) {
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	handler := corsMiddleware(next)
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:8545/api/wallet/send", nil)
+	req.Header.Set("Origin", "http://attacker.example")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("foreign origin was not rejected: status=%d", rec.Code)
+	}
+}
