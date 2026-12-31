@@ -51,6 +51,18 @@ func (s *Store) PutTask(t *task.Task) error {
 	return s.db.Update(func(txn *badger.Txn) error { return txn.Set(taskKey(t.ID), data) })
 }
 
+// PutTaskTxn stores a task using the caller's Badger transaction.
+func (s *Store) PutTaskTxn(txn *badger.Txn, t *task.Task) error {
+	if txn == nil || t == nil {
+		return errors.New("state: nil transaction or task")
+	}
+	data, err := encodeTask(t)
+	if err != nil {
+		return err
+	}
+	return txn.Set(taskKey(t.ID), data)
+}
+
 func (s *Store) GetTask(id [32]byte) (*task.Task, error) {
 	var t *task.Task
 	err := s.db.View(func(txn *badger.Txn) error {
