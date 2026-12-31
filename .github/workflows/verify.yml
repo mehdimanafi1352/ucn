@@ -94,7 +94,7 @@ jobs:
             $assetResponse = Invoke-WebRequest ($base + $asset) -TimeoutSec 5
             if ($assetResponse.StatusCode -ne 200) { throw "Embedded JavaScript asset failed to load" }
             if ($assetResponse.Content -notmatch 'UCN / NETWORK OVERVIEW') { throw "Expected redesigned UCN dashboard marker missing from embedded JavaScript" }
-            $css = [regex]::Match($page.Content, 'href="([^"]+\\.css)"').Groups[1].Value
+            $css = [regex]::Match($page.Content, 'href="([^"]+\.css)"').Groups[1].Value
             if (-not $css) { throw "Built CSS asset reference missing" }
             $cssResponse = Invoke-WebRequest ($base + $css) -TimeoutSec 5
             if ($cssResponse.StatusCode -ne 200 -or $cssResponse.Content -notmatch '--accent:#36d6b0') { throw "Embedded redesigned UI stylesheet failed validation" }
