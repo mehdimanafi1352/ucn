@@ -293,3 +293,7 @@ body{background:radial-gradient(ellipse at 78% 0%,rgba(64,103,190,.14),transpare
 .compute-form{display:grid;grid-template-columns:1fr 1fr;gap:12px}.compute-form .wide{grid-column:1/-1}.compute-error{margin-top:12px}.compute-help{font-size:11px;color:var(--text-3);margin-top:10px}
 @media(max-width:850px){.dashboard-panels,.settings-grid{grid-template-columns:1fr}.settings-network{grid-column:auto}.compute-stats{grid-template-columns:1fr 1fr}}
 @media(max-width:560px){.compute-hero{padding:17px}.compute-mark{display:none}.compute-form{grid-template-columns:1fr}.compute-form .wide{grid-column:auto}.compute-stats{grid-template-columns:1fr}}
+
+.height-chart{height:170px;position:relative;overflow:hidden;border-radius:10px;background:repeating-linear-gradient(to bottom,transparent 0,transparent 41px,var(--border) 42px)}.height-chart svg{width:100%;height:100%;display:block}.height-chart-label{position:absolute;left:12px;top:10px;display:flex;flex-direction:column;color:var(--text-3);font-size:10px}.height-chart-label strong{font-size:17px;color:var(--text-1)}
+.wallet-page .glass,.wallet-page .card{min-width:0}.wallet-page .card-header{margin-bottom:16px}.wallet-page .table-wrap{overflow-x:auto}
+@media(max-width:850px){.height-chart{height:140px}}
