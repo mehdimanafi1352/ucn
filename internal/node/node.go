@@ -174,6 +174,16 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 		if !errors.Is(err, state.ErrNotFound) {
 			return nil, fmt.Errorf("read genesis block: %w", err)
 		}
+		if _, metaErr := n.store.GetMeta("chain-height"); metaErr == nil {
+			return nil, fmt.Errorf("chain height index exists but genesis block is missing")
+		} else if !errors.Is(metaErr, state.ErrNotFound) {
+			return nil, fmt.Errorf("read chain height metadata: %w", metaErr)
+		}
+		if _, nextErr := n.store.GetBlock(1); nextErr == nil {
+			return nil, fmt.Errorf("non-genesis block exists while genesis block is missing")
+		} else if !errors.Is(nextErr, state.ErrNotFound) {
+			return nil, fmt.Errorf("inspect first non-genesis block: %w", nextErr)
+		}
 		if err := db.Update(func(txn *badger.Txn) error {
 			if err := n.store.PutBlockTxn(txn, genBlock); err != nil { return err }
 			return n.store.SetMetaTxn(txn, "chain-height", crypto.Uint64ToBytes(0))
