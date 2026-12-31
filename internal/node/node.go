@@ -291,26 +291,39 @@ func (n *Node) paramsForHeight(height uint64) consensus.Params {
 
 const maxFutureBlockDrift = 2 * time.Hour
 
-func validateBlockTimestamp(timestamp int64, recent []*consensus.Block, now time.Time) error {
-	if timestamp <= 0 { return fmt.Errorf("invalid block timestamp") }
-	if timestamp > now.Add(maxFutureBlockDrift).Unix() {
-		return fmt.Errorf("block timestamp exceeds allowed future drift")
-	}
+func medianTimePast(recent []*consensus.Block) int64 {
 	const medianWindow = 11
-	if len(recent) == 0 { return nil }
+	if len(recent) == 0 { return 0 }
 	start := len(recent) - medianWindow
 	if start < 0 { start = 0 }
 	times := make([]int64, 0, len(recent)-start)
 	for _, b := range recent[start:] {
 		if b != nil { times = append(times, b.Timestamp) }
 	}
-	if len(times) == 0 { return nil }
+	if len(times) == 0 { return 0 }
 	sort.Slice(times, func(i, j int) bool { return times[i] < times[j] })
-	median := times[len(times)/2]
+	return times[len(times)/2]
+}
+
+func validateBlockTimestamp(timestamp int64, recent []*consensus.Block, now time.Time) error {
+	if timestamp <= 0 { return fmt.Errorf("invalid block timestamp") }
+	if timestamp > now.Add(maxFutureBlockDrift).Unix() {
+		return fmt.Errorf("block timestamp exceeds allowed future drift")
+	}
+	median := medianTimePast(recent)
 	if timestamp <= median {
 		return fmt.Errorf("block timestamp %d is not greater than median-time-past %d", timestamp, median)
 	}
 	return nil
+}
+
+func (n *Node) nextBlockTimestamp() int64 {
+	n.mu.Lock()
+	recent := append([]*consensus.Block(nil), n.blocks...)
+	n.mu.Unlock()
+	ts := time.Now().Unix()
+	if ts <= medianTimePast(recent) { ts = medianTimePast(recent) + 1 }
+	return ts
 }
 
 func (n *Node) validateBlock(b *consensus.Block, expectedPrev [32]byte, expectedHeight uint64) error {
