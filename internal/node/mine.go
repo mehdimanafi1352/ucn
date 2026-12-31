@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -63,7 +64,12 @@ func (n *Node) serveMine(mux *http.ServeMux) {
 			Address string `json:"address"`
 			Dim     int    `json:"dim"`
 		}
-		if err := decodeJSONBody(w, r, &req, 1<<20); err != nil {
+		if err := decodeJSONBody(w, r, &req, 64<<10); err != nil {
+			var maxErr *http.MaxBytesError
+			if errors.As(err, &maxErr) {
+				http.Error(w, "mining request too large", http.StatusRequestEntityTooLarge)
+				return
+			}
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body: " + err.Error()})
 			return
 		}
@@ -131,6 +137,10 @@ func (n *Node) serveMine(mux *http.ServeMux) {
 	})
 
 	mux.HandleFunc("/mine/status", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method", http.StatusMethodNotAllowed)
+			return
+		}
 		st.mu.Lock()
 		defer st.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
@@ -176,8 +186,9 @@ func (n *Node) runMiner(ctx context.Context, rewardPub []byte, dim int) {
 			_ = n.store.PutTask(tk)
 			blk, err = m.MineWithTask(ctx, h+1, prev, tk, n.MempoolTransactions()...)
 			if err != nil {
-				n.pool.Release(tk.ID)
-				_ = n.store.PutTask(tk)
+				if released := n.pool.Release(tk.ID); released != nil {
+					_ = n.store.PutTask(released)
+				}
 			} else {
 				_ = n.store.PutTask(tk)
 			}
@@ -207,8 +218,9 @@ func (n *Node) runMiner(ctx context.Context, rewardPub []byte, dim int) {
 		if currentHeight != h || currentPrev != prev {
 			// The claimed order did not land in a block; make it available again.
 			if len(blk.Tasks) > 0 && blk.Tasks[0] != nil {
-				n.pool.Release(blk.Tasks[0].ID)
-				_ = n.store.PutTask(blk.Tasks[0])
+				if released := n.pool.Release(blk.Tasks[0].ID); released != nil {
+					_ = n.store.PutTask(released)
+				}
 			}
 			continue
 		}
@@ -217,8 +229,9 @@ func (n *Node) runMiner(ctx context.Context, rewardPub []byte, dim int) {
 		if err := n.SubmitBlock(ctx, blk); err != nil {
 			for _, tk := range blk.Tasks {
 				if tk != nil {
-					n.pool.Release(tk.ID)
-					_ = n.store.PutTask(tk)
+					if released := n.pool.Release(tk.ID); released != nil {
+						_ = n.store.PutTask(released)
+					}
 				}
 			}
 			log.Printf("[miner] SubmitBlock failed at height %d: %v", blk.Height, err)
@@ -274,8 +287,9 @@ func (n *Node) runMinerWithKey(ctx context.Context, rewardPub []byte, dim int, m
 			_ = n.store.PutTask(tk)
 			blk, err = m.MineWithTask(ctx, h+1, prev, tk, n.MempoolTransactions()...)
 			if err != nil {
-				n.pool.Release(tk.ID)
-				_ = n.store.PutTask(tk)
+				if released := n.pool.Release(tk.ID); released != nil {
+					_ = n.store.PutTask(released)
+				}
 			}
 		} else {
 			txs := n.MempoolTransactions()
@@ -292,7 +306,7 @@ func (n *Node) runMinerWithKey(ctx context.Context, rewardPub []byte, dim int, m
 		n.mu.Lock(); ch := n.height; cp := n.prev; n.mu.Unlock()
 		if ch != h || cp != prev {
 			for _, tk := range blk.Tasks {
-				if tk != nil { n.pool.Release(tk.ID); _ = n.store.PutTask(tk) }
+				if tk != nil { if released := n.pool.Release(tk.ID); released != nil { _ = n.store.PutTask(released) } }
 			}
 			continue
 		}
