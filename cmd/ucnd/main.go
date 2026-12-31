@@ -6,10 +6,15 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
+	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
+	"runtime"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/ucn/ucn/internal/crypto"
 	"github.com/ucn/ucn/internal/genesis"
@@ -34,7 +39,8 @@ func main() {
 	dim := flag.Int("dim", 128, "matmul dimension for built-in miner")
 	var peers multiFlag
 	flag.Var(&peers, "peer", "peer multiaddr (repeatable)")
-	identityPath := flag.String("identity", "node.id", "libp2p Ed25519 identity file")\n\tnoBrowser := flag.Bool("no-browser", false, "do not open the local node UI automatically")
+	identityPath := flag.String("identity", "node.id", "libp2p Ed25519 identity file")
+	noBrowser := flag.Bool("no-browser", false, "do not open the local node UI automatically")
 	flag.Parse()
 
 	logx.Info("Starting UCN node process")
@@ -108,6 +114,9 @@ func main() {
 			log.Printf("[rpc] error: %v", err)
 		}
 	}()
+	if !*noBrowser {
+		go openUIWhenReady(ctx, *rpcAddr)
+	}
 
 	// Built-in mining (only if -reward is given)
 	if *rewardHex != "" {
