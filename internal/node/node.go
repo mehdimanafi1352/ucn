@@ -670,34 +670,33 @@ func (n *Node) markTaskSeenLocked(id [32]byte) bool {
 
 func (n *Node) onTask(ctx context.Context, from peer.ID, env *p2p.Envelope) {
 	var tk task.Task
-	if err := json.Unmarshal(env.Payload, &tk); err != nil { return }
+	if err := json.Unmarshal(env.Payload, &tk); err != nil {
+		return
+	}
 	if err := n.validatePendingTask(&tk); err != nil {
 		log.Printf("[p2p] rejected task from %s: %v", from.ShortString(), err)
 		return
 	}
-	if n.pool.Size() >= 10000 { return }
+	if err := n.pool.Add(&tk); err != nil {
+		if !errors.Is(err, taskpool.ErrDuplicate) {
+			log.Printf("[p2p] task %x not admitted: %v", tk.ID[:4], err)
+		}
+		return
+	}
+	if err := n.store.PutTaskIfAbsent(&tk); err != nil {
+		n.pool.Remove(tk.ID)
+		if !errors.Is(err, state.ErrConflict) {
+			log.Printf("[p2p] persist task %x: %v", tk.ID[:4], err)
+		}
+		return
+	}
 	n.mu.Lock()
-	if _, seen := n.seenTasks[tk.ID]; seen {
-		n.mu.Unlock()
-		return
-	}
-	if _, err := n.store.GetTask(tk.ID); err == nil {
-		n.markTaskSeenLocked(tk.ID)
-		n.mu.Unlock()
-		return
-	} else if !errors.Is(err, state.ErrNotFound) {
-		n.mu.Unlock()
-		log.Printf("[p2p] read task %x: %v", tk.ID[:4], err)
-		return
-	}
-	if err := n.store.PutTask(&tk); err != nil {
-		n.mu.Unlock()
-		log.Printf("[p2p] persist task %x: %v", tk.ID[:4], err)
-		return
-	}
-	n.markTaskSeenLocked(tk.ID)
+	fresh := n.markTaskSeenLocked(tk.ID)
 	n.mu.Unlock()
-	n.pool.Add(&tk)
+	if !fresh {
+		n.pool.Remove(tk.ID)
+		return
+	}
 	n.host.BroadcastExcept(ctx, from, env)
 }
 
