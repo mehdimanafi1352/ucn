@@ -97,6 +97,9 @@ jobs:
             if ($assetResponse.Content -notmatch 'UCN / NETWORK OVERVIEW') { throw "Expected redesigned UCN dashboard marker missing from embedded JavaScript" }
             if ($assetResponse.Content -notmatch 'EXCHANGE_BACKEND_NOT_IMPLEMENTED') { throw "Inactive exchange placeholder missing from embedded JavaScript" }
             if ($assetResponse.Content -notmatch 'GATEWAY_BACKEND_NOT_IMPLEMENTED') { throw "Inactive gateway placeholder missing from embedded JavaScript" }
+            if ($assetResponse.Content -notmatch 'rial-deposit') { throw "Rial deposit route missing from embedded JavaScript" }
+            if ($assetResponse.Content -notmatch 'usdt-deposit') { throw "USDT deposit route missing from embedded JavaScript" }
+            if ($assetResponse.Content -notmatch 'PAYMENT_OPTIONS_BACKEND_NOT_IMPLEMENTED') { throw "Disabled payment options placeholder missing from embedded JavaScript" }
             $css = [regex]::Match($page.Content, 'href="([^"]+\.css)"').Groups[1].Value
             if (-not $css) { throw "Built CSS asset reference missing" }
             $cssResponse = Invoke-WebRequest ($base + $css) -TimeoutSec 5
