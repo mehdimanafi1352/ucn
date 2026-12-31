@@ -159,6 +159,10 @@ func (n *Node) StartRPC(ctx context.Context, addr string) error {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(cp)
 	})
+	// The bundled UI uses /api as its same-origin API base.
+	// Strip the prefix and dispatch to the existing REST handlers.
+	mux.Handle("/api/", http.StripPrefix("/api", mux))
+
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           securityHeaders(corsMiddleware(mux)),
