@@ -78,7 +78,7 @@ func (e *Envelope) SignTransport(priv libp2pcrypto.PrivKey, chainID string) erro
     if e == nil || priv == nil || chainID == "" || len(e.SenderPub) == 0 {
         return errors.New("p2p: missing transport binding inputs")
     }
-    pub, err := priv.GetPublic().Raw()
+    pub, err := libp2pcrypto.MarshalPublicKey(priv.GetPublic())
     if err != nil { return err }
     e.TransportPub = pub
     digest := e.transportDigest(chainID)
