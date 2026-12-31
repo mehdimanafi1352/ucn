@@ -119,7 +119,13 @@ func (s *Store) GetBlock(h uint64) (*consensus.Block, error) {
 }
 
 func (s *Store) SetMeta(key string, value []byte) error {
-	return s.db.Update(func(txn *badger.Txn) error { return txn.Set([]byte(prefixMeta+key), value) })
+	return s.db.Update(func(txn *badger.Txn) error { return s.SetMetaTxn(txn, key, value) })
+}
+
+// SetMetaTxn stores metadata in the caller's transaction.
+func (s *Store) SetMetaTxn(txn *badger.Txn, key string, value []byte) error {
+	if txn == nil { return errors.New("state: nil transaction") }
+	return txn.Set([]byte(prefixMeta+key), value)
 }
 
 func (s *Store) GetMeta(key string) ([]byte, error) {
