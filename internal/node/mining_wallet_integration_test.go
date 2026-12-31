@@ -102,7 +102,7 @@ func TestSingleNodeMiningCreditsAndPersistsWalletReward(t *testing.T) {
 		t.Fatal("single-node miner did not produce a block from the pending useful-compute task")
 	}
 
-	expected := new(big.Int).SetUint64(params.BlockReward + params.RewardPerTask)
+	expected := new(big.Int).Mul(new(big.Int).SetUint64(params.BlockReward+params.RewardPerTask), big.NewInt(100_000_000))
 	balance, err := n.Ledger().GetBalance(minerWallet.Address(), ledger.NativeTokenID)
 	if err != nil {
 		cancel()
