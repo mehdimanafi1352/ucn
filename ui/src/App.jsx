@@ -61,6 +61,8 @@ export default function App() {
           </div>
         </>
       )}
+      {tab === 'rial-deposit' && <PaymentOptions method="rial" />}
+      {tab === 'usdt-deposit' && <PaymentOptions method="usdt" />}
       {tab === 'settings' && <Settings onSaved={refresh} theme={theme} setTheme={setTheme} accent={accent} setAccent={setAccent} density={density} setDensity={setDensity} />}
       {tab === 'mining'   && <Mining status={status} onRefresh={refresh} />}
     </Layout>
