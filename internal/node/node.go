@@ -654,6 +654,15 @@ func (n *Node) MempoolTransactions() []*ledger.Transaction {
 }
 
 
+func (n *Node) expirePendingTasks() {
+	expired := n.pool.Expire(time.Now().Unix())
+	for _, tk := range expired {
+		if err := n.store.PutTask(tk); err != nil {
+			log.Printf("[taskpool] persist expired task %x: %v", tk.ID[:4], err)
+		}
+	}
+}
+
 func (n *Node) markTaskSeenLocked(id [32]byte) bool {
 	if n.seenTasks == nil { n.seenTasks = make(map[[32]byte]struct{}) }
 	if _, exists := n.seenTasks[id]; exists { return false }
