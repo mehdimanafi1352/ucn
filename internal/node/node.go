@@ -705,7 +705,7 @@ func (n *Node) onBlkResp(ctx context.Context, from peer.ID, env *p2p.Envelope) {
 		expectedPrev := n.prev
 		n.mu.Unlock()
 		if b.Height != expectedH || b.PrevHash != expectedPrev { break }
-		if err := consensus.ValidateBlock(n.paramsForHeight(expectedH), b, expectedPrev, expectedH, b.Producer, n.cfg.ChainID); err != nil {
+		if err := n.validateBlock(b, expectedPrev, expectedH); err != nil {
 			log.Printf("[sync] rejected block from %s at height %d: %v", from.ShortString(), b.Height, err)
 			break
 		}
