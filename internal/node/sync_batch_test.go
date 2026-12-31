@@ -81,9 +81,9 @@ func TestPeerSyncDownloadsBoundedBlockBatch(t *testing.T) {
 		if err != nil { t.Fatalf("target missing block %d: %v", height, err) }
 		if got.Height != height { t.Fatalf("stored block height=%d want %d", got.Height, height) }
 	}
-	sourceBalance, err := source.Ledger().GetBalance(crypto.AddressFromPubKey(producer.Public.Bytes()), ledger.NativeTokenID)
+	sourceBalance, err := source.Ledger().GetBalance(ledger.AddressFromPubKey(producer.Public.Bytes()), ledger.NativeTokenID)
 	if err != nil { t.Fatal(err) }
-	targetBalance, err := target.Ledger().GetBalance(crypto.AddressFromPubKey(producer.Public.Bytes()), ledger.NativeTokenID)
+	targetBalance, err := target.Ledger().GetBalance(ledger.AddressFromPubKey(producer.Public.Bytes()), ledger.NativeTokenID)
 	if err != nil { t.Fatal(err) }
 	if sourceBalance.Cmp(targetBalance) != 0 {
 		t.Fatalf("ledger reward mismatch after batch sync: source=%s target=%s", sourceBalance, targetBalance)
