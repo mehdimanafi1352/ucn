@@ -17,6 +17,7 @@ const (
     MsgBlock   MsgType = "block"
     MsgGetBlk  MsgType = "getblk"
     MsgBlkResp MsgType = "blkresp"
+    MsgTask    MsgType = "task"
 )
 
 var ErrBadSignature = errors.New("p2p: bad signature")
