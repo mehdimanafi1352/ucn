@@ -41,7 +41,7 @@ func (e *Envelope) payloadHash() [32]byte {
 func (e *Envelope) Sign(kp *crypto.MLDSAKeyPair) error {
     e.SenderPub = kp.Public.Bytes()
     h := e.payloadHash()
-    sig, err := crypto.MLDSA65Sign(kp, h[:], "ucn/p2p/v1")
+    sig, err := crypto.MLDSA65Sign(kp, h[:], "ucn/p2p/v2")
     if err != nil { return err }
     e.Signature = sig
     return nil
@@ -52,7 +52,7 @@ func (e *Envelope) Verify() error {
     pub, err := crypto.MLDSA65PublicKeyFromBytes(e.SenderPub)
     if err != nil { return ErrBadSignature }
     h := e.payloadHash()
-    if err := crypto.MLDSA65Verify(pub, h[:], e.Signature, "ucn/p2p/v1"); err != nil {
+    if err := crypto.MLDSA65Verify(pub, h[:], e.Signature, "ucn/p2p/v2"); err != nil {
         return fmt.Errorf("%w: %v", ErrBadSignature, err)
     }
     return nil
