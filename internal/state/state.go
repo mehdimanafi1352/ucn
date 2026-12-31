@@ -203,7 +203,7 @@ func (s *Store) GetMeta(key string) ([]byte, error) {
 }
 
 func encodeTask(t *task.Task) ([]byte, error) {
-	buf := make([]byte, 0, 256+len(t.Nonce)+len(t.Creator)+len(t.Worker)+len(t.Proof))
+	buf := make([]byte, 0, 320+len(t.Nonce)+len(t.Creator)+len(t.Worker)+len(t.Proof)+len(t.Meta)+len(t.ModelRef)+len(t.InputRef)+len(t.OutputRef))
 	buf = append(buf, t.ID[:]...)
 	buf = append(buf, byte(t.Type))
 	buf = append(buf, byte(t.Status))
@@ -219,6 +219,9 @@ func encodeTask(t *task.Task) ([]byte, error) {
 	buf = appendBytes(buf, []byte(t.ResultRef))
 	buf = appendBytes(buf, t.Proof)
 	buf = appendBytes(buf, t.Meta)
+	buf = appendBytes(buf, []byte(t.ModelRef))
+	buf = appendBytes(buf, []byte(t.InputRef))
+	buf = appendBytes(buf, []byte(t.OutputRef))
 	return buf, nil
 }
 
@@ -293,6 +296,16 @@ func decodeTask(data []byte) (*task.Task, error) {
 	if off < len(data) {
 		t.Meta, off, err = readBytes(data, off)
 		if err != nil { return nil, err }
+	}
+	if off < len(data) {
+		var modelRef, inputRef, outputRef []byte
+		modelRef, off, err = readBytes(data, off)
+		if err != nil { return nil, err }
+		inputRef, off, err = readBytes(data, off)
+		if err != nil { return nil, err }
+		outputRef, off, err = readBytes(data, off)
+		if err != nil { return nil, err }
+		t.ModelRef, t.InputRef, t.OutputRef = string(modelRef), string(inputRef), string(outputRef)
 	}
 	if off != len(data) { return nil, errors.New("trailing task data") }
 	return t, nil
