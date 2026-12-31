@@ -110,7 +110,7 @@ export default function Exchange() {
           <div key={o.id} className="row" style={{ justifyContent: 'space-between', padding: 8, borderBottom: '1px solid var(--border)' }}>
             <span><strong>{o.amount}</strong> @ {o.price}</span>
             <div className="row">
-              <button className="btn btn-sm" onClick={() => { setSelected(o); setSettleTo(o.owner); setSettleAmount(o.amount) }}>تسویه</button>
+              <button className="btn btn-sm" onClick={() => { setSelected(o); setSettleTo(o.owner); setSettleAmount(o.amount) }}>ارسال مستقیم</button>
               <button className="btn btn-sm btn-danger" onClick={() => remove(o.id)}>حذف</button>
             </div>
           </div>
