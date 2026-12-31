@@ -1,6 +1,7 @@
 package node
 
 import (
+	"errors"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
@@ -38,8 +39,15 @@ func (n *Node) serveWallet(mux *http.ServeMux) {
 		if req.File == "" {
 			req.File = "wallet.dat"
 		}
-		_ = os.MkdirAll(walletDir, 0o700)
-		path := filepath.Join(walletDir, req.File)
+		if err := os.MkdirAll(walletDir, 0o700); err != nil {
+			http.Error(w, "wallet directory: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		path, err := walletFilePath(walletDir, req.File)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		wlt, err := wallet.Create(path, req.Pass)
 		if err != nil {
 			writeJSON(w, 400, map[string]string{"error": err.Error()})
@@ -112,7 +120,11 @@ func (n *Node) serveWallet(mux *http.ServeMux) {
 		if req.File == "" {
 			req.File = "wallet.dat"
 		}
-		path := filepath.Join(walletDir, req.File)
+		path, err := walletFilePath(walletDir, req.File)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		wlt, err := wallet.Load(path, req.Pass)
 		if err != nil {
 			writeJSON(w, 400, map[string]string{"error": err.Error()})
@@ -128,6 +140,10 @@ func (n *Node) serveWallet(mux *http.ServeMux) {
 	})
 
 	mux.HandleFunc("/wallet/address", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method", http.StatusMethodNotAllowed)
+			return
+		}
 		if !isLocalhost(r) {
 			http.Error(w, "only localhost", http.StatusForbidden)
 			return
@@ -144,6 +160,10 @@ func (n *Node) serveWallet(mux *http.ServeMux) {
 	})
 
 	mux.HandleFunc("/wallet/transactions", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method", http.StatusMethodNotAllowed)
+			return
+		}
 		if !isLocalhost(r) {
 			http.Error(w, "only localhost", http.StatusForbidden)
 			return
@@ -186,6 +206,10 @@ func (n *Node) serveWallet(mux *http.ServeMux) {
 	})
 
 	mux.HandleFunc("/wallet/balance", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method", http.StatusMethodNotAllowed)
+			return
+		}
 		if !isLocalhost(r) {
 			http.Error(w, "only localhost", http.StatusForbidden)
 			return
@@ -198,8 +222,16 @@ func (n *Node) serveWallet(mux *http.ServeMux) {
 			return
 		}
 		addr := wlt.Address()
-		bal, _ := n.ledger.GetBalance(addr, ledger.NativeTokenID)
-		nonce, _ := n.ledger.GetNonce(addr)
+		bal, err := n.ledger.GetBalance(addr, ledger.NativeTokenID)
+		if err != nil {
+			http.Error(w, "read wallet balance: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		nonce, err := n.ledger.GetNonce(addr)
+		if err != nil {
+			http.Error(w, "read wallet nonce: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
 		writeJSON(w, 200, map[string]string{
 			"balance": bal.String(),
 			"nonce":   u64toString(nonce),
@@ -207,6 +239,10 @@ func (n *Node) serveWallet(mux *http.ServeMux) {
 	})
 
 	mux.HandleFunc("/wallet/proof", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method", http.StatusMethodNotAllowed)
+			return
+		}
 		if !isLocalhost(r) {
 			http.Error(w, "only localhost", http.StatusForbidden)
 			return
@@ -296,4 +332,16 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	json.NewEncoder(w).Encode(v)
+}
+
+func walletFilePath(dir, name string) (string, error) {
+	if name == "" {
+		name = "wallet.dat"
+	}
+	if name == "." || name == ".." || filepath.IsAbs(name) ||
+		filepath.VolumeName(name) != "" || strings.ContainsAny(name, `/\\:`) ||
+		filepath.Base(name) != name || strings.ContainsRune(name, 0) {
+		return "", errors.New("wallet filename must be a simple filename inside the wallet directory")
+	}
+	return filepath.Join(dir, name), nil
 }
