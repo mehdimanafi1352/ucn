@@ -58,7 +58,7 @@ export const api = {
 export function fmtAmount(value, decimals = 8) {
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 30) throw new Error('invalid token precision')
   const raw = String(value ?? '0').trim()
-  if (!/^-?\\d+$/.test(raw)) return '0'
+  if (!/^-?\d+$/.test(raw)) return '0'
   const negative = raw.startsWith('-')
   const digits = negative ? raw.slice(1) : raw
   if (decimals === 0) return (negative && digits !== '0' ? '-' : '') + digits
@@ -71,7 +71,7 @@ export function fmtAmount(value, decimals = 8) {
 export function parseAmount(input, decimals = 8) {
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 30) throw new Error('invalid token precision')
   const raw = String(input ?? '').trim()
-  if (!raw || !/^\\d*(?:\\.\\d*)?$/.test(raw) || !/\\d/.test(raw)) throw new Error('مقدار واردشده معتبر نیست')
+  if (!raw || !/^\d*(?:\.\d*)?$/.test(raw) || !/\d/.test(raw)) throw new Error('مقدار واردشده معتبر نیست')
   const [whole = '0', fraction = ''] = raw.split('.')
   if (fraction.length > decimals) throw new Error(`حداکثر ${decimals} رقم اعشار مجاز است`)
   const scale = 10n ** BigInt(decimals)
