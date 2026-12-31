@@ -25,3 +25,18 @@ func TestPutTaskTxnRollsBackWithCallerTransaction(t *testing.T) {
 		t.Fatalf("task survived aborted transaction: %v", err)
 	}
 }
+
+func TestTaskMetadataRoundTripsThroughPersistentStore(t *testing.T) {
+	db, err := badger.Open(badger.DefaultOptions(t.TempDir()).WithLogger(nil).WithSyncWrites(true))
+	if err != nil { t.Fatal(err) }
+	defer db.Close()
+	store := NewStore(db)
+	tk := &task.Task{Status: task.StatusPending, Meta: []byte(`{"priority":"normal"}`), PayloadRef: `{"a":[1],"b":[2]}`}
+	tk.ID[0] = 0x99
+	if err := store.PutTask(tk); err != nil { t.Fatal(err) }
+	got, err := store.GetTask(tk.ID)
+	if err != nil { t.Fatal(err) }
+	if string(got.Meta) != string(tk.Meta) {
+		t.Fatalf("metadata mismatch: got %q want %q", got.Meta, tk.Meta)
+	}
+}
