@@ -5,6 +5,7 @@ on:
     branches:
       - work/ucn-ui-and-core-fixes
       - ui/redesign-reference-dashboard
+  workflow_dispatch:
   pull_request:
     branches:
       - main
