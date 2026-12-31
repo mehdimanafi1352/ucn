@@ -170,6 +170,7 @@ func (n *Node) runMiner(ctx context.Context, rewardPub []byte, dim int) {
 			return
 		default:
 		}
+		n.expirePendingTasks()
 
 		// اگر ارتفاع > 0 است، یعنی قبلاً بلاکی ساخته شده. منتظر بمان تا شبکه پیش برود.
 		n.mu.Lock()
@@ -278,6 +279,7 @@ func (n *Node) runMinerWithKey(ctx context.Context, rewardPub []byte, dim int, m
 	m := &miner.Miner{KP: minerKP, ChainID: n.cfg.ChainID, Params: n.cfg.Params, RewardPub: rewardPub}
 	for {
 		select { case <-ctx.Done(): return; default: }
+		n.expirePendingTasks()
 		n.mu.Lock(); h := n.height; prev := n.prev; n.mu.Unlock()
 		m.Params = n.paramsForHeight(h + 1)
 		m.TimestampFloor = n.nextBlockTimestamp()
