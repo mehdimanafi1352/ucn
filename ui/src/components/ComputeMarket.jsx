@@ -74,7 +74,7 @@ export default function ComputeMarket() {
       </section>
       <section className="glass card">
         <div className="card-header"><h3 className="card-title">وظایف ثبت‌شده در استخر محلی</h3><button className="btn btn-sm" onClick={refresh}>به‌روزرسانی</button></div>
-        {tasks.length === 0 ? <div className="empty">وظیفه‌ای در استخر این نود موجود نیست.</div> : tasks.map(task => <article className="task-row" key={task.id}><div><div className="task-id">{task.id}</div><div className="task-meta"><span>نوع: {Number(task.type) === 1 ? 'MatMul' : 'Type ' + task.type}</span><span>ابعاد/وضعیت: {STATUS[Number(task.status)] || 'نامشخص'}</span><span>ثبت: {task.created_at ? new Date(task.created_at * 1000).toLocaleString() : '—'}</span></div></div><span className="task-status">{STATUS[Number(task.status)] || 'نامشخص'}</span></article>)}
+        {tasks.length === 0 ? <div className="empty">وظیفه‌ای در استخر این نود موجود نیست.</div> : tasks.map(task => <article className="task-row" key={task.id}><div><div className="task-id">{task.id}</div><div className="task-meta"><span>نوع: {Number(task.type) === 1 ? 'MatMul' : 'Type ' + task.type}</span><span>وضعیت: {STATUS[Number(task.status)] || 'نامشخص'}</span><span>ثبت: {task.created_at ? new Date(task.created_at * 1000).toLocaleString() : '—'}</span></div></div><span className="task-status">{STATUS[Number(task.status)] || 'نامشخص'}</span></article>)}
       </section>
     </div>
   )
