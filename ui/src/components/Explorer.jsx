@@ -48,7 +48,7 @@ export default function Explorer({ searchResult, onClearSearch }) {
         setErr('یافت نشد')
       } else setErr('ورودی نامعتبر')
     } catch (e) { setErr(e.message) }
-    setLoading(false)
+    finally { setLoading(false) }
   }
 
   async function openBlock(h) {
