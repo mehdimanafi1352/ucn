@@ -9,6 +9,7 @@ export default function Mining({ status, onRefresh }) {
   const [dim, setDim] = useState(Number(status?.dim) || 128)
   const [pubkey, setPubkey] = useState('')
   const [address, setAddress] = useState('')
+  const [rewardAddress, setRewardAddress] = useState('')
   const [balance, setBalance] = useState('0')
   const [walletLoaded, setWalletLoaded] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -24,6 +25,7 @@ export default function Mining({ status, onRefresh }) {
       setPendingTasks(Number(s.pending_tasks) || 0)
       setPendingTransactions(Number(s.pending_transactions) || 0)
       setPubkey(s.reward_pubkey || '')
+      setRewardAddress(s.reward_address || '')
       setLastCheck(new Date())
       setError('')
 
@@ -116,6 +118,7 @@ export default function Mining({ status, onRefresh }) {
           <div className="mining-section-title"><div><span>WALLET REWARDS</span><h2>کیف پول و پاداش</h2></div><span className="mining-lock">محلی</span></div>
           <p>پاداش بلوک مستقیماً به آدرس مشتق‌شده از کلید عمومی کیف پول انتخاب‌شده تعلق می‌گیرد و موجودی از دفترکل نود خوانده می‌شود.</p>
           <div className="mining-key">{address || 'کیف پول بارگذاری نشده است'}</div>
+          {mining && rewardAddress && address && rewardAddress.toLowerCase() !== address.toLowerCase() && <div className="pill bad mining-message">کیف پول فعلی با مقصد پاداش استخراج یکسان نیست؛ پاداش به آدرس ثبت‌شده هنگام شروع استخراج می‌رود.</div>}
           <div className="mining-reward-balance">
             <span>موجودی UCN</span>
             <strong>{walletLoaded ? fmtAmount(balance) : '—'} UCN</strong>
