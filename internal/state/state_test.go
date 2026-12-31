@@ -94,15 +94,6 @@ func TestPutTaskIfAbsentRejectsDuplicateWithoutOverwriting(t *testing.T) {
 		t.Fatalf("duplicate overwrote stored task status: got %d", stored.Status)
 	}
 }
-package state
-
-import (
-	"errors"
-	"testing"
-
-	"github.com/dgraph-io/badger/v4"
-	"github.com/ucn/ucn/internal/task"
-)
 
 func TestPutTaskTxnRollsBackWithCallerTransaction(t *testing.T) {
 	db, err := badger.Open(badger.DefaultOptions(t.TempDir()).WithLogger(nil).WithSyncWrites(true))
