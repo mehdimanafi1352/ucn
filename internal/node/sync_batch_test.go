@@ -39,6 +39,8 @@ func TestPeerSyncDownloadsBoundedBlockBatch(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	receiver, err := crypto.GenerateMLDSA65KeyPair()
 	if err != nil { t.Fatal(err) }
+	idlePeerKey, err := crypto.GenerateMLDSA65KeyPair()
+	if err != nil { t.Fatal(err) }
 
 	newNode := func(name string, kp *crypto.MLDSAKeyPair) *Node {
 		t.Helper()
@@ -56,6 +58,7 @@ func TestPeerSyncDownloadsBoundedBlockBatch(t *testing.T) {
 	}
 	source := newNode("source", producer)
 	target := newNode("target", receiver)
+	idlePeer := newNode("idle-peer", idlePeerKey)
 	m := &miner.Miner{KP: producer, ChainID: genesis.Testnet.ChainID, Params: genesis.Testnet.Params, RewardPub: producer.Public.Bytes()}
 
 	for height := uint64(1); height <= 3; height++ {
@@ -66,6 +69,11 @@ func TestPeerSyncDownloadsBoundedBlockBatch(t *testing.T) {
 		if err := source.SubmitBlock(ctx, block); err != nil { t.Fatalf("submit block %d: %v", height, err) }
 	}
 
+	// One connected peer has no blocks and will not answer the requested
+	// height. The target must still catch up from the other peer.
+	if err := target.Host().H.Connect(ctx, peer.AddrInfo{ID: idlePeer.Host().PeerID(), Addrs: idlePeer.Host().Addrs()}); err != nil {
+		t.Fatalf("connect target to idle peer: %v", err)
+	}
 	if err := target.Host().H.Connect(ctx, peer.AddrInfo{ID: source.Host().PeerID(), Addrs: source.Host().Addrs()}); err != nil {
 		t.Fatalf("connect target to source: %v", err)
 	}
