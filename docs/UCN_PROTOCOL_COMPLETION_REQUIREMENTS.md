@@ -14,6 +14,20 @@ Build UCN as an independently operated, decentralized blockchain with:
 
 The phrase "third-generation" is a project goal, not a technical acceptance criterion by itself. Each capability must pass the tests below before being described as operational.
 
+## Inventory-first rule — mandatory before implementation
+
+This project is an incremental completion effort, not a rewrite. Existing working UCN code, protocols, APIs, tests, and UI must be reused. Do not reimplement a capability merely because it appears in this document.
+
+Before proposing or coding any feature:
+1. Inspect the current repository and identify the exact implementation, files, APIs, tests, and runtime status already present.
+2. Classify each requirement as: implemented and tested; implemented but insufficiently tested; partially implemented; or missing.
+3. For implemented capabilities, add only missing tests, hardening, or compatibility work. Do not replace them.
+4. For partial capabilities, extend the existing implementation and preserve backward compatibility where possible.
+5. Implement from scratch only when the capability is demonstrably absent and no existing component can be extended.
+6. Record evidence (file paths, symbols, test names/results, and remaining gaps) before changing code.
+
+The first deliverable is an evidence-based gap matrix, not new protocol code. No broad refactor, consensus replacement, UI rewrite, or duplicate subsystem is authorized by this document.
+
 ## Non-negotiable engineering rules
 
 1. Do not replace or weaken the current consensus, transaction validation, or state-transition rules without a written protocol design and regression tests.
@@ -105,12 +119,11 @@ Do not merge a workstream as complete when only its interface, mock data, build,
 
 ## Initial implementation order
 
-1. Audit the current repository and record the actual consensus/crypto/API behavior.
-2. Add baseline protocol and multi-node regression tests.
-3. Complete the post-quantum signature design and prototype behind versioned, test-only configuration.
-4. Specify and prototype verifiable useful-computation tasks without changing production consensus.
-5. Stabilize native asset and deterministic contract state transitions.
-6. Implement DEX and liquidity pools on top of those primitives.
-7. Complete explorer/indexer/wallet integration and package the real UI in the node binary.
+1. Produce an evidence-based gap matrix for the existing repository and current test coverage.
+2. For each workstream, retain all passing existing implementations and tests; list only concrete missing or defective items.
+3. Add regression tests around existing behavior before modifying it.
+4. Extend existing modules and APIs to close verified gaps. Introduce a new module only if no suitable existing component exists.
+5. Integrate and test only the newly added or changed behavior, including multi-node tests where consensus or state is affected.
+6. Update documentation and UI labels to reflect verified capability status.
 
-This sequence is a dependency order, not a claim that the repository currently has these features.
+This sequence is a dependency order, not a claim that the repository lacks these features. Reuse is the default; replacement or reimplementation requires evidence and explicit technical justification.
