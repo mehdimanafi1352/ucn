@@ -2,7 +2,7 @@
 // مسیرهای تأییدشده روی نود: /health , /peers
 // بقیه مسیرها پس از کشف endpointهای واقعی نود تکمیل می‌شوند.
 
-let BASE = '/api'
+let BASE = (() => { try { return localStorage.getItem('ucn_base') || '/api' } catch { return '/api' } })()
 export const getBase = () => BASE
 export function setBase(u) {
   BASE = (u || '/api').replace(/\/$/, '')
