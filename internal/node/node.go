@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"math/big"
+	"sort"
 	"sync"
 	"time"
 
@@ -258,6 +259,42 @@ func (n *Node) paramsForHeight(height uint64) consensus.Params {
 	return p
 }
 
+
+const maxFutureBlockDrift = 2 * time.Hour
+
+func validateBlockTimestamp(timestamp int64, recent []*consensus.Block, now time.Time) error {
+	if timestamp <= 0 { return fmt.Errorf("invalid block timestamp") }
+	if timestamp > now.Add(maxFutureBlockDrift).Unix() {
+		return fmt.Errorf("block timestamp exceeds allowed future drift")
+	}
+	const medianWindow = 11
+	if len(recent) == 0 { return nil }
+	start := len(recent) - medianWindow
+	if start < 0 { start = 0 }
+	times := make([]int64, 0, len(recent)-start)
+	for _, b := range recent[start:] {
+		if b != nil { times = append(times, b.Timestamp) }
+	}
+	if len(times) == 0 { return nil }
+	sort.Slice(times, func(i, j int) bool { return times[i] < times[j] })
+	median := times[len(times)/2]
+	if timestamp <= median {
+		return fmt.Errorf("block timestamp %d is not greater than median-time-past %d", timestamp, median)
+	}
+	return nil
+}
+
+func (n *Node) validateBlock(b *consensus.Block, expectedPrev [32]byte, expectedHeight uint64) error {
+	n.mu.Lock()
+	recent := append([]*consensus.Block(nil), n.blocks...)
+	n.mu.Unlock()
+	if b == nil { return fmt.Errorf("nil block") }
+	if err := validateBlockTimestamp(b.Timestamp, recent, time.Now()); err != nil { return err }
+	p := n.cfg.Params
+	p.DifficultyBits = consensus.NextDifficultyBits(p, expectedHeight, recent)
+	return consensus.ValidateBlock(p, b, expectedPrev, expectedHeight, b.Producer, n.cfg.ChainID)
+}
+
 func (n *Node) SubmitTransaction(ctx context.Context, tx *ledger.Transaction) error {
 	if err := ledger.ValidateTransaction(tx, n.cfg.ChainID); err != nil {
 		return fmt.Errorf("invalid tx: %w", err)
@@ -291,7 +328,7 @@ func (n *Node) SubmitBlock(ctx context.Context, b *consensus.Block) error {
 	if b.PrevHash != expectedPrev {
 		return fmt.Errorf("prevhash mismatch")
 	}
-	if err := consensus.ValidateBlock(n.paramsForHeight(expectedH), b, expectedPrev, expectedH, b.Producer, n.cfg.ChainID); err != nil {
+	if err := n.validateBlock(b, expectedPrev, expectedH); err != nil {
 		return err
 	}
 	if err := n.applyBlock(b); err != nil {
@@ -581,7 +618,7 @@ func (n *Node) onBlock(ctx context.Context, from peer.ID, env *p2p.Envelope) {
 		}
 		return
 	}
-	if err := consensus.ValidateBlock(n.paramsForHeight(expectedH), &b, expectedPrev, expectedH, b.Producer, n.cfg.ChainID); err != nil {
+	if err := n.validateBlock(&b, expectedPrev, expectedH); err != nil {
 		log.Printf("[p2p] block rejected from %s: %v", from.ShortString(), err)
 		return
 	}
