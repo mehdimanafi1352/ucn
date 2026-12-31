@@ -19,7 +19,7 @@ async function req(method, path, body) {
   const text = await res.text()
   let data
   try { data = text ? JSON.parse(text) : {} } catch { data = { raw: text } }
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`)
+  if (!res.ok) throw new Error(data.error || data.raw || `HTTP ${res.status}`)
   return data
 }
 
