@@ -8,6 +8,7 @@ import Gateway from './components/Gateway.jsx'
 import Settings from './components/Settings.jsx'
 import Mining from './components/Mining.jsx'
 import ComputeMarket from './components/ComputeMarket.jsx'
+import PaymentOptions from './PaymentOptions.jsx'
 import { api } from './api.js'
 
 export default function App() {
@@ -52,7 +53,14 @@ export default function App() {
       {tab === 'explorer' && <Explorer searchResult={searchResult} onClearSearch={() => setSearchResult(null)} />}
       {tab === 'exchange' && <Exchange />}
       {tab === 'compute' && <ComputeMarket />}
-      {tab === 'gateway'  && <Gateway />}
+      {tab === 'gateway'  && (
+        <>
+          <Gateway />
+          <div style={{ marginTop: 16 }}>
+            <PaymentOptions />
+          </div>
+        </>
+      )}
       {tab === 'settings' && <Settings onSaved={refresh} theme={theme} setTheme={setTheme} accent={accent} setAccent={setAccent} density={density} setDensity={setDensity} />}
       {tab === 'mining'   && <Mining status={status} onRefresh={refresh} />}
     </Layout>
