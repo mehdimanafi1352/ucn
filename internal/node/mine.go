@@ -64,8 +64,8 @@ func (n *Node) serveMine(mux *http.ServeMux) {
 			Address string `json:"address"`
 			Dim     int    `json:"dim"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			http.Error(w, "json", 400)
+		if err := decodeJSONBody(w, r, &req, 1<<20); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body: " + err.Error()})
 			return
 		}
 
