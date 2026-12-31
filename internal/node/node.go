@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"math/big"
@@ -297,24 +298,49 @@ func (n *Node) SubmitBlock(ctx context.Context, b *consensus.Block) error {
 	return nil
 }
 
+// blockPersistence builds the non-ledger writes that must commit atomically
+// with the ledger effects for a canonical block.
+func (n *Node) blockPersistence(b *consensus.Block) (func(*badger.Txn) error, error) {
+	var cp *checkpoint.Checkpoint
+	if checkpoint.IsCheckpointHeight(b.Height) {
+		prev := [32]byte{}
+		if last, err := n.cpStore.Latest(); err == nil {
+			prev = last.Hash()
+		} else if !errors.Is(err, checkpoint.ErrNotFound) {
+			return nil, fmt.Errorf("read previous checkpoint: %w", err)
+		}
+		cp = checkpoint.FromBlock(b, n.cfg.ChainID, prev)
+	}
+	return func(txn *badger.Txn) error {
+		if err := n.store.PutBlockTxn(txn, b); err != nil {
+			return err
+		}
+		for _, tk := range b.Tasks {
+			if tk == nil { continue }
+			if err := n.store.PutTaskTxn(txn, tk); err != nil { return fmt.Errorf("persist task %x: %w", tk.ID[:4], err) }
+		}
+		if cp != nil {
+			if err := n.cpStore.PutTxn(txn, cp); err != nil { return fmt.Errorf("persist checkpoint %d: %w", cp.Height, err) }
+		}
+		return nil
+	}, nil
+}
+
 func (n *Node) applyBlock(b *consensus.Block) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if b.Height != n.height+1 || b.PrevHash != n.prev {
 		return fmt.Errorf("stale block")
 	}
-	reward := new(big.Int).SetUint64(b.Reward); reward.Mul(reward, new(big.Int).Exp(big.NewInt(10), big.NewInt(8), nil))
-	if err := n.ledger.ApplyBlockWithCommit(b.Hash, b.Transactions, b.RewardAddress, reward, func(txn *badger.Txn) error { return n.store.PutBlockTxn(txn, b) }); err != nil {
+	reward := new(big.Int).SetUint64(b.Reward)
+	reward.Mul(reward, new(big.Int).Exp(big.NewInt(10), big.NewInt(8), nil))
+	persist, err := n.blockPersistence(b)
+	if err != nil { return err }
+	if err := n.ledger.ApplyBlockWithCommit(b.Hash, b.Transactions, b.RewardAddress, reward, persist); err != nil {
 		return fmt.Errorf("apply ledger state: %w", err)
 	}
 	for _, tk := range b.Tasks {
-		if tk == nil {
-			continue
-		}
-		n.pool.Remove(tk.ID)
-		if err := n.store.PutTask(tk); err != nil {
-			log.Printf("[taskpool] persist completed task %x: %v", tk.ID[:4], err)
-		}
+		if tk != nil { n.pool.Remove(tk.ID) }
 	}
 	n.blocks = append(n.blocks, b)
 	const maxBlocksInMemory = 2100
@@ -337,16 +363,9 @@ func (n *Node) applyBlock(b *consensus.Block) error {
 	n.mempool = kept
 
 	if checkpoint.IsCheckpointHeight(b.Height) {
-		prev := [32]byte{}
-		if last, err := n.cpStore.Latest(); err == nil {
-			prev = last.Hash()
-		}
-		cp := checkpoint.FromBlock(b, n.cfg.ChainID, prev)
-		if err := n.cpStore.Put(cp); err != nil {
-			log.Printf("[checkpoint] failed to store at height %d: %v", b.Height, err)
-		} else {
+		if cp, err := n.cpStore.Get(b.Height); err == nil {
 			cpHash := cp.Hash()
-			log.Printf("[checkpoint] created height=%d hash=%x", cp.Height, cpHash[:8])
+			log.Printf("[checkpoint] committed height=%d hash=%x", cp.Height, cpHash[:8])
 		}
 	}
 	log.Printf("[chain] applied block height=%d dim=%d reward=%d tasks=%d txs=%d", b.Height, b.Dim, b.Reward, len(b.Tasks), len(b.Transactions))
@@ -586,18 +605,15 @@ func (n *Node) applyBlockLocked(b *consensus.Block) error {
 	if b.Height != n.height+1 || b.PrevHash != n.prev {
 		return fmt.Errorf("stale block")
 	}
-	reward := new(big.Int).SetUint64(b.Reward); reward.Mul(reward, new(big.Int).Exp(big.NewInt(10), big.NewInt(8), nil))
-	if err := n.ledger.ApplyBlockWithCommit(b.Hash, b.Transactions, b.RewardAddress, reward, func(txn *badger.Txn) error { return n.store.PutBlockTxn(txn, b) }); err != nil {
+	reward := new(big.Int).SetUint64(b.Reward)
+	reward.Mul(reward, new(big.Int).Exp(big.NewInt(10), big.NewInt(8), nil))
+	persist, err := n.blockPersistence(b)
+	if err != nil { return err }
+	if err := n.ledger.ApplyBlockWithCommit(b.Hash, b.Transactions, b.RewardAddress, reward, persist); err != nil {
 		return fmt.Errorf("apply ledger state: %w", err)
 	}
 	for _, tk := range b.Tasks {
-		if tk == nil {
-			continue
-		}
-		n.pool.Remove(tk.ID)
-		if err := n.store.PutTask(tk); err != nil {
-			log.Printf("[taskpool] persist completed task %x: %v", tk.ID[:4], err)
-		}
+		if tk != nil { n.pool.Remove(tk.ID) }
 	}
 	n.blocks = append(n.blocks, b)
 	const maxBlocksInMemory = 2100
@@ -618,19 +634,7 @@ func (n *Node) applyBlockLocked(b *consensus.Block) error {
 		}
 	}
 	n.mempool = kept
-	if err := n.store.PutBlock(b); err != nil {
-		log.Printf("[state] failed to save block %d: %v", b.Height, err)
-	}
-	if checkpoint.IsCheckpointHeight(b.Height) {
-		prev := [32]byte{}
-		if last, err := n.cpStore.Latest(); err == nil {
-			prev = last.Hash()
-		}
-		cp := checkpoint.FromBlock(b, n.cfg.ChainID, prev)
-		if err := n.cpStore.Put(cp); err != nil {
-			log.Printf("[checkpoint] failed to store at height %d: %v", b.Height, err)
-		}
-	}
+
 	log.Printf("[chain] applied block height=%d dim=%d reward=%d tasks=%d txs=%d", b.Height, b.Dim, b.Reward, len(b.Tasks), len(b.Transactions))
 	return nil
 }
