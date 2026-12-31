@@ -108,6 +108,8 @@ func main() {
 		}
 		logx.Info("connected to %s", p)
 	}
+	// Start bounded, sequential catch-up immediately after bootstrap peers connect.
+	n.SyncFromPeers(ctx)
 
 	go func() {
 		err := n.StartRPC(ctx, *rpcAddr, func() {
