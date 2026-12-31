@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"time"
 
@@ -77,7 +78,7 @@ func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any, maxBytes in
 	return nil
 }
 
-func (n *Node) StartRPC(ctx context.Context, addr string) error {
+func (n *Node) StartRPC(ctx context.Context, addr string, onReady ...func()) error {
 	mux := http.NewServeMux()
 	n.serveMine(mux)
 	n.serveTask(mux)
@@ -177,9 +178,18 @@ func (n *Node) StartRPC(ctx context.Context, addr string) error {
 		IdleTimeout:       90 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}
-	go func() { <-ctx.Done(); srv.Shutdown(context.Background()) }()
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("listen RPC on %s: %w", addr, err)
+	}
+	go func() { <-ctx.Done(); _ = srv.Shutdown(context.Background()) }()
 	log.Printf("[rpc] listening on %s", addr)
-	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	for _, callback := range onReady {
+		if callback != nil {
+			callback()
+		}
+	}
+	if err := srv.Serve(listener); err != nil && err != http.ErrServerClosed {
 		return err
 	}
 	return nil
