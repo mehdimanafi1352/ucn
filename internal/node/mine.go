@@ -258,34 +258,50 @@ func (n *Node) StartMiningWithKey(ctx context.Context, rewardPub []byte, dim int
 }
 
 func (n *Node) runMinerWithKey(ctx context.Context, rewardPub []byte, dim int, minerKP *crypto.MLDSAKeyPair) {
-    if dim <= 0 { dim = n.Dim() }
-    if dim < n.cfg.Params.MinDim { dim = n.cfg.Params.MinDim }
-    if dim > n.cfg.Params.MaxDim { dim = n.cfg.Params.MaxDim }
-    m := &miner.Miner{KP: minerKP, ChainID: n.cfg.ChainID, Params: n.cfg.Params, RewardPub: rewardPub}
-    // همان حلقه‌ی runMiner
-    for {
-        select {
-        case <-ctx.Done(): return
-        default:
-        }
-        n.mu.Lock(); h := n.height; prev := n.prev; n.mu.Unlock()
-        m.Params = n.paramsForHeight(h + 1)
-        txs := n.MempoolTransactions()
-		if len(txs) == 0 {
-			select { case <-ctx.Done(): return; case <-time.After(time.Second): }
+	if minerKP == nil { minerKP = n.cfg.Identity }
+	if dim <= 0 { dim = n.Dim() }
+	if dim < n.cfg.Params.MinDim { dim = n.cfg.Params.MinDim }
+	if dim > n.cfg.Params.MaxDim { dim = n.cfg.Params.MaxDim }
+	m := &miner.Miner{KP: minerKP, ChainID: n.cfg.ChainID, Params: n.cfg.Params, RewardPub: rewardPub}
+	for {
+		select { case <-ctx.Done(): return; default: }
+		n.mu.Lock(); h := n.height; prev := n.prev; n.mu.Unlock()
+		m.Params = n.paramsForHeight(h + 1)
+		var blk *consensus.Block
+		var err error
+		if tk, claimErr := n.pool.Claim(task.TaskTypeMatMul, minerKP.Public.Bytes()); claimErr == nil {
+			_ = n.store.PutTask(tk)
+			blk, err = m.MineWithTask(ctx, h+1, prev, tk, n.MempoolTransactions()...)
+			if err != nil {
+				n.pool.Release(tk.ID)
+				_ = n.store.PutTask(tk)
+			}
+		} else {
+			txs := n.MempoolTransactions()
+			if len(txs) == 0 {
+				select { case <-ctx.Done(): return; case <-time.After(time.Second): }
+				continue
+			}
+			blk, err = m.MineOne(ctx, h+1, prev, dim, txs...)
+		}
+		if err != nil {
+			select { case <-ctx.Done(): return; case <-time.After(10 * time.Millisecond): }
 			continue
 		}
-		blk, err := m.MineOne(ctx, h+1, prev, dim, txs...)
-        if err != nil {
-            select { case <-ctx.Done(): return; case <-time.After(10 * time.Millisecond): }
-            continue
-        }
-        n.mu.Lock(); ch := n.height; cp := n.prev; n.mu.Unlock()
-        if ch != h || cp != prev { continue }
-        if err := n.SubmitBlock(ctx, blk); err != nil {
-            log.Printf("[miner] SubmitBlock failed at height %d: %v", blk.Height, err)
-            select { case <-ctx.Done(): return; case <-time.After(50 * time.Millisecond): }
-            continue
-        }
-    }
+		n.mu.Lock(); ch := n.height; cp := n.prev; n.mu.Unlock()
+		if ch != h || cp != prev {
+			for _, tk := range blk.Tasks {
+				if tk != nil { n.pool.Release(tk.ID); _ = n.store.PutTask(tk) }
+			}
+			continue
+		}
+		if err := n.SubmitBlock(ctx, blk); err != nil {
+			for _, tk := range blk.Tasks {
+				if tk != nil { n.pool.Release(tk.ID); _ = n.store.PutTask(tk) }
+			}
+			log.Printf("[miner] SubmitBlock failed at height %d: %v", blk.Height, err)
+			select { case <-ctx.Done(): return; case <-time.After(50 * time.Millisecond): }
+			continue
+		}
+	}
 }
