@@ -97,6 +97,17 @@ func TestPeerSyncDownloadsBoundedBlockBatch(t *testing.T) {
 	if _, err := target.store.GetTask(pendingTask.ID); err != nil {
 		t.Fatalf("gossiped task was not persisted: %v", err)
 	}
+	claimed, err := target.pool.Claim(task.TaskTypeMatMul, receiver.Public.Bytes())
+	if err != nil { t.Fatalf("claim gossiped task: %v", err) }
+	if err := target.store.PutTask(claimed); err != nil { t.Fatal(err) }
+	// Replaying the same pending announcement must not reset the claimed state.
+	source.Host().Broadcast(ctx, taskEnvelope)
+	time.Sleep(150 * time.Millisecond)
+	persisted, err := target.store.GetTask(pendingTask.ID)
+	if err != nil { t.Fatal(err) }
+	if persisted.Status != task.StatusAssigned {
+		t.Fatalf("duplicate task gossip reset status to %d", persisted.Status)
+	}
 	target.SyncFromPeers(ctx)
 	for target.Height() < 3 {
 		select {
