@@ -6,7 +6,7 @@ export default function PaymentOptions() {
         <span className="pill warn">غیرفعال</span>
       </div>
       <p className="muted">این روش‌ها تا زمان اتصال به درگاه معتبر، تأیید مستقل پرداخت و API شبکه قابل استفاده نیستند.</p>
-      <div className="grid-2" style={{ marginTop: 12, gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', marginTop: 12, gap: 12 }}>
         <div className="glass card">
           <strong>واریز ریالی</strong>
           <p className="muted">در انتظار پیاده‌سازی درگاه و تأیید سمت سرور</p>
