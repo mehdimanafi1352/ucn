@@ -515,8 +515,17 @@ func (n *Node) onBlock(ctx context.Context, from peer.ID, env *p2p.Envelope) {
 	n.host.BroadcastExcept(ctx, from, env)
 }
 
+const (
+	maxSyncBatchBlocks = 8
+	maxSyncBatchBytes = 3 << 20
+)
+
+type blockBatch struct {
+	Blocks []*consensus.Block `json:"blocks"`
+}
+
 func (n *Node) requestSync(ctx context.Context, from peer.ID, fromHeight uint64) {
-	req := map[string]uint64{"from": fromHeight}
+	req := map[string]uint64{"from": fromHeight, "limit": maxSyncBatchBlocks}
 	env, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgGetBlk, req)
 	if err != nil {
 		return
@@ -527,50 +536,64 @@ func (n *Node) requestSync(ctx context.Context, from peer.ID, fromHeight uint64)
 func (n *Node) onGetBlk(ctx context.Context, from peer.ID, env *p2p.Envelope) {
 	var req struct {
 		From uint64 `json:"from"`
+		Limit uint64 `json:"limit"`
 	}
-	if err := json.Unmarshal(env.Payload, &req); err != nil || req.From == 0 {
-		return
-	}
+	if err := json.Unmarshal(env.Payload, &req); err != nil || req.From == 0 { return }
+	if req.Limit == 0 || req.Limit > maxSyncBatchBlocks { req.Limit = maxSyncBatchBlocks }
 	n.mu.Lock()
 	currentHeight := n.height
 	n.mu.Unlock()
-	if req.From > currentHeight {
-		return
+	if req.From > currentHeight { return }
+
+	batch := blockBatch{Blocks: make([]*consensus.Block, 0, req.Limit)}
+	for h, count := req.From, uint64(0); count < req.Limit && h <= currentHeight; h, count = h+1, count+1 {
+		b, err := n.store.GetBlock(h)
+		if err != nil { break }
+		candidate := blockBatch{Blocks: append(append([]*consensus.Block(nil), batch.Blocks...), b)}
+		raw, err := json.Marshal(candidate)
+		if err != nil { return }
+		if len(raw) > maxSyncBatchBytes {
+			if len(batch.Blocks) == 0 { return }
+			break
+		}
+		batch = candidate
 	}
-	// Serve exactly one block per request. The requester advances only after
-	// validating and committing the previous block, bounding peer work and
-	// avoiding unbounded response bursts on large height gaps.
-	b, err := n.store.GetBlock(req.From)
-	if err != nil {
-		return
-	}
-	response, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgBlkResp, b)
-	if err != nil {
-		return
-	}
+	if len(batch.Blocks) == 0 { return }
+	response, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgBlkResp, batch)
+	if err != nil { return }
 	_ = n.host.SendTo(ctx, from, response)
 }
 
 func (n *Node) onBlkResp(ctx context.Context, from peer.ID, env *p2p.Envelope) {
-	var b consensus.Block
-	if err := json.Unmarshal(env.Payload, &b); err != nil {
-		return
+	var batch blockBatch
+	if err := json.Unmarshal(env.Payload, &batch); err != nil { return }
+	// Accept the previous single-block response format during rolling upgrades.
+	if len(batch.Blocks) == 0 {
+		var legacy consensus.Block
+		if err := json.Unmarshal(env.Payload, &legacy); err != nil || legacy.Height == 0 { return }
+		batch.Blocks = []*consensus.Block{&legacy}
 	}
-	n.mu.Lock()
-	expectedH := n.height + 1
-	expectedPrev := n.prev
-	n.mu.Unlock()
-	if b.Height != expectedH || b.PrevHash != expectedPrev {
-		return
+	applied := 0
+	for _, b := range batch.Blocks {
+		if b == nil { break }
+		n.mu.Lock()
+		expectedH := n.height + 1
+		expectedPrev := n.prev
+		n.mu.Unlock()
+		if b.Height != expectedH || b.PrevHash != expectedPrev { break }
+		if err := consensus.ValidateBlock(n.paramsForHeight(expectedH), b, expectedPrev, expectedH, b.Producer, n.cfg.ChainID); err != nil {
+			log.Printf("[sync] rejected block from %s at height %d: %v", from.ShortString(), b.Height, err)
+			break
+		}
+		if err := n.applyBlock(b); err != nil {
+			log.Printf("[sync] failed to apply block from %s at height %d: %v", from.ShortString(), b.Height, err)
+			break
+		}
+		applied++
 	}
-	if err := consensus.ValidateBlock(n.paramsForHeight(expectedH), &b, expectedPrev, expectedH, b.Producer, n.cfg.ChainID); err != nil {
-		return
-	}
-	if err := n.applyBlock(&b); err != nil {
-		return
-	}
+	if applied == 0 { return }
 	n.host.BroadcastExcept(ctx, from, env)
-	n.requestSync(ctx, from, b.Height+1)
+	n.requestSync(ctx, from, batch.Blocks[applied-1].Height+1)
 }
 
 // addToForkTree inserts a block into the in-memory fork tree.
