@@ -95,17 +95,13 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 		dbPath = "node.db"
 	}
 	if err := sanitizeBadgerDir(dbPath); err != nil {
-		log.Printf("[recovery] sanitize warning: %v", err)
+		_ = host.Close()
+		return nil, fmt.Errorf("database integrity preflight failed; refusing to start: %w", err)
 	}
 	db, err := badger.Open(badger.DefaultOptions(dbPath).WithLogger(nil).WithSyncWrites(true))
 	if err != nil {
-		if qerr := quarantineBadgerDir(dbPath); qerr != nil {
-			return nil, fmt.Errorf("open state db: %w (quarantine failed: %v)", err, qerr)
-		}
-		db, err = badger.Open(badger.DefaultOptions(dbPath).WithLogger(nil).WithSyncWrites(true))
-		if err != nil {
-			return nil, fmt.Errorf("open state db after quarantine: %w", err)
-		}
+		_ = host.Close()
+		return nil, fmt.Errorf("open state database %q: %w; automatic empty-database recovery is disabled", dbPath, err)
 	}
 	store := state.NewStore(db)
 	cpStore := checkpoint.NewStore(db)
