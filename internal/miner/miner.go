@@ -59,6 +59,9 @@ func (m *Miner) MineWithTask(ctx context.Context, height uint64, prevHash [32]by
 	if tk.Status != task.StatusAssigned {
 		return nil, fmt.Errorf("task status %d, want assigned", tk.Status)
 	}
+	if tk.Deadline > 0 && tk.Deadline <= time.Now().Unix() {
+		return nil, task.ErrTaskExpired
+	}
 	var p struct {
 		A []uint32 `json:"a"`
 		B []uint32 `json:"b"`
@@ -78,6 +81,9 @@ func (m *Miner) MineWithTask(ctx context.Context, height uint64, prevHash [32]by
 		return nil, err
 	}
 	c := mt.Compute()
+	if tk.Deadline > 0 && tk.Deadline <= time.Now().Unix() {
+		return nil, task.ErrTaskExpired
+	}
 	resultHash := verify.HashResult(c)
 	if err := tk.Complete(resultHash, "", nil); err != nil {
 		return nil, err
