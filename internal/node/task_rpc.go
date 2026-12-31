@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/ucn/ucn/internal/crypto"
+	"github.com/ucn/ucn/internal/p2p"
 	"github.com/ucn/ucn/internal/task"
 )
 
@@ -24,6 +25,29 @@ func stripHexPrefix(s string) string {
 	s = strings.TrimPrefix(s, "0x")
 	s = strings.TrimPrefix(s, "0X")
 	return s
+}
+
+
+func (n *Node) validatePendingTask(tk *task.Task) error {
+	if err := tk.ValidatePending(); err != nil { return err }
+	var payload struct {
+		A []uint32 `json:"a"`
+		B []uint32 `json:"b"`
+	}
+	if err := json.Unmarshal([]byte(tk.PayloadRef), &payload); err != nil {
+		return fmt.Errorf("invalid matrix payload: %w", err)
+	}
+	if len(payload.A) == 0 || len(payload.A) != len(payload.B) {
+		return fmt.Errorf("matrix inputs must have equal non-zero lengths")
+	}
+	dim := int(math.Sqrt(float64(len(payload.A))))
+	if dim*dim != len(payload.A) {
+		return fmt.Errorf("matrix payload must be square")
+	}
+	if dim < n.cfg.Params.MinDim || dim > n.cfg.Params.MaxDim {
+		return fmt.Errorf("matrix dimension %d outside [%d,%d]", dim, n.cfg.Params.MinDim, n.cfg.Params.MaxDim)
+	}
+	return nil
 }
 
 func (n *Node) handleTaskSubmit(w http.ResponseWriter, r *http.Request) {
@@ -116,8 +140,32 @@ func (n *Node) handleTaskSubmit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "create task: "+err.Error(), http.StatusBadRequest)
 		return
 	}
+	if err := n.validatePendingTask(tk); err != nil {
+		http.Error(w, "invalid task: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	if n.pool.Size() >= 10000 {
+		http.Error(w, "task pool capacity reached", http.StatusTooManyRequests)
+		return
+	}
+	env, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgTask, tk)
+	if err != nil {
+		http.Error(w, "task announcement: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if err := n.store.PutTask(tk); err != nil {
+		http.Error(w, "persist task: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	n.mu.Lock()
+	fresh := n.markTaskSeenLocked(tk.ID)
+	n.mu.Unlock()
+	if !fresh {
+		http.Error(w, "duplicate task", http.StatusConflict)
+		return
+	}
 	n.pool.Add(tk)
-	_ = n.store.PutTask(tk)
+	n.host.Broadcast(r.Context(), env)
 	writeJSON(w, 200, map[string]any{
 		"id":           hex.EncodeToString(tk.ID[:]),
 		"type":         tk.Type,
