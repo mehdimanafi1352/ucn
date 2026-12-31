@@ -58,7 +58,7 @@ export default function Gateway() {
   return (
     <div className="grid">
       <div className="glass card span-2">
-        <div className="card-header"><h3 className="card-title">🏦 درگاه پرداخت</h3></div>
+        <div className="card-header"><h3 className="card-title">🏦 فاکتور پرداخت محلی</h3><span className="pill warn">بدون تأیید خودکار</span></div>
         <div className="row">
           <input className="input" placeholder="توضیح (اختیاری)"
                  value={description} onChange={e => setDescription(e.target.value)} style={{ flex: 2 }} />
@@ -81,7 +81,7 @@ export default function Gateway() {
           <div className="card-header">
             <h3 className="card-title">{inv.id}</h3>
             <div className={inv.status === 'paid' ? 'pill ok' : 'pill warn'}>
-              {inv.status === 'paid' ? '✓ تایید شده' : '⏳ در انتظار'}
+              {inv.status === 'paid' ? 'دستی علامت‌گذاری شد' : '⏳ در انتظار'}
             </div>
           </div>
           <div className="col" style={{ gap: 8 }}>
