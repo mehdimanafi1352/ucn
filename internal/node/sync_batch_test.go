@@ -127,4 +127,19 @@ func TestPeerSyncDownloadsBoundedBlockBatch(t *testing.T) {
 	if sourceBalance.Cmp(targetBalance) != 0 {
 		t.Fatalf("ledger reward mismatch after batch sync: source=%s target=%s", sourceBalance, targetBalance)
 	}
+
+	// Simulate a process restart and verify the canonical tip, ledger balances,
+	// and in-flight task recovery are reconstructed from persistent storage.
+	if err := target.Host().Close(); err != nil { t.Fatal(err) }
+	if err := target.db.Close(); err != nil { t.Fatal(err) }
+	restarted := newNode("target", receiver)
+	if restarted.Height() != 3 { t.Fatalf("restarted height=%d want 3", restarted.Height()) }
+	restartedBalance, err := restarted.Ledger().GetBalance(ledger.AddressFromPubKey(producer.Public.Bytes()), ledger.NativeTokenID)
+	if err != nil { t.Fatal(err) }
+	if restartedBalance.Cmp(sourceBalance) != 0 {
+		t.Fatalf("restarted ledger balance=%s want %s", restartedBalance, sourceBalance)
+	}
+	if restarted.pool.Size() == 0 {
+		t.Fatal("assigned task was not recovered as claimable after restart")
+	}
 }
