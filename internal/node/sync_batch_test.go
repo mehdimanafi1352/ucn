@@ -10,6 +10,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/ucn/ucn/internal/crypto"
 	"github.com/ucn/ucn/internal/genesis"
+	"github.com/ucn/ucn/internal/ledger"
 	"github.com/ucn/ucn/internal/miner"
 	"github.com/ucn/ucn/internal/task"
 )
