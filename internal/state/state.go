@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/dgraph-io/badger/v4"
 	"github.com/ucn/ucn/internal/consensus"
@@ -44,11 +45,29 @@ func taskKey(id [32]byte) []byte { return append([]byte(prefixTask), id[:]...) }
 func blockKey(h uint64) []byte   { return []byte(fmt.Sprintf("%s%020d", prefixBlock, h)) }
 
 func (s *Store) PutTask(t *task.Task) error {
-	data, err := encodeTask(t)
-	if err != nil {
-		return err
+	if t == nil {
+		return errors.New("state: nil task")
 	}
-	return s.db.Update(func(txn *badger.Txn) error { return txn.Set(taskKey(t.ID), data) })
+	return s.db.Update(func(txn *badger.Txn) error {
+		return s.PutTaskTxn(txn, t)
+	})
+}
+
+// PutTaskIfAbsent atomically admits a task without replacing an existing task ID.
+func (s *Store) PutTaskIfAbsent(t *task.Task) error {
+	if t == nil {
+		return errors.New("state: nil task")
+	}
+	return s.db.Update(func(txn *badger.Txn) error {
+		_, err := txn.Get(taskKey(t.ID))
+		if err == nil {
+			return ErrConflict
+		}
+		if !errors.Is(err, badger.ErrKeyNotFound) {
+			return err
+		}
+		return s.PutTaskTxn(txn, t)
+	})
 }
 
 // PutTaskTxn stores a task using the caller's Badger transaction.
@@ -99,6 +118,46 @@ func (s *Store) PutBlockTxn(txn *badger.Txn, b *consensus.Block) error {
 		return err
 	}
 	return txn.Set(blockKey(b.Height), data)
+}
+
+
+// LatestCanonicalHeight verifies that persisted block keys form a contiguous
+// sequence beginning at genesis and returns the final canonical height.
+func (s *Store) LatestCanonicalHeight() (uint64, error) {
+	var last uint64
+	err := s.db.View(func(txn *badger.Txn) error {
+		opts := badger.DefaultIteratorOptions
+		opts.Prefix = []byte(prefixBlock)
+		it := txn.NewIterator(opts)
+		defer it.Close()
+
+		var expected uint64
+		found := false
+		for it.Seek([]byte(prefixBlock)); it.ValidForPrefix([]byte(prefixBlock)); it.Next() {
+			key := it.Item().KeyCopy(nil)
+			if len(key) <= len(prefixBlock) {
+				return fmt.Errorf("invalid canonical block key %q", key)
+			}
+			height, err := strconv.ParseUint(string(key[len(prefixBlock):]), 10, 64)
+			if err != nil {
+				return fmt.Errorf("invalid canonical block key %q: %w", key, err)
+			}
+			if height != expected {
+				return fmt.Errorf("canonical block sequence gap: found height %d, expected %d", height, expected)
+			}
+			found = true
+			last = height
+			if expected == ^uint64(0) {
+				return errors.New("canonical block height exhausted")
+			}
+			expected++
+		}
+		if !found {
+			return ErrNotFound
+		}
+		return nil
+	})
+	return last, err
 }
 
 func (s *Store) GetBlock(h uint64) (*consensus.Block, error) {
