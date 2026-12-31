@@ -38,6 +38,9 @@ export const api = {
   address:   (addr, limit=50) => req('GET', `/address?addr=${addr}&limit=${limit}`),
   mempool:   ()               => req('GET', '/mempool'),
   checkpoint:()               => req('GET', '/checkpoints/latest'),
+  taskList:  ()               => req('GET', '/task/list'),
+  taskGet:   (id)             => req('GET', `/task/get?id=${encodeURIComponent(id)}`),
+  taskSubmit:(payload)        => req('POST', '/task/submit', payload),
 
   walletCreate:  (file, pass)             => req('POST', '/wallet/create',  { file, pass }),
   walletRestore: (file, pass, mnemonic)   => req('POST', '/wallet/restore', { file, pass, mnemonic }),
