@@ -20,6 +20,13 @@ type Miner struct {
 	ChainID   string
 	Params    consensus.Params
 	RewardPub []byte
+	TimestampFloor int64
+}
+
+func (m *Miner) blockTimestamp() int64 {
+	ts := time.Now().Unix()
+	if ts < m.TimestampFloor { ts = m.TimestampFloor }
+	return ts
 }
 
 // MineOne creates a transaction-only block. It never invents synthetic
@@ -31,7 +38,7 @@ func (m *Miner) MineOne(ctx context.Context, height uint64, prevHash [32]byte, d
 	rewardPub := m.RewardPub
 	if len(rewardPub) == 0 { rewardPub = m.KP.Public.Bytes() }
 	pr := consensus.Proposal{Producer: m.KP.Public.Bytes(), Dim: dim, Transactions: txs, RewardAddress: rewardPub}
-	blk, err := consensus.BuildBlock(m.Params, height, prevHash, time.Now().Unix(), dim, pr)
+	blk, err := consensus.BuildBlock(m.Params, height, prevHash, m.blockTimestamp(), dim, pr)
 	if err != nil { return nil, err }
 	for nonce := uint64(0); ; nonce++ {
 		select { case <-ctx.Done(): return nil, ctx.Err(); default: }
@@ -85,7 +92,7 @@ func (m *Miner) MineWithTask(ctx context.Context, height uint64, prevHash [32]by
 		Transactions:  txs,
 		RewardAddress: m.RewardPub,
 	}
-	blk, err := consensus.BuildBlock(m.Params, height, prevHash, time.Now().Unix(), dim, pr)
+	blk, err := consensus.BuildBlock(m.Params, height, prevHash, m.blockTimestamp(), dim, pr)
 	if err != nil {
 		return nil, err
 	}
