@@ -1,7 +1,6 @@
-// NOTE (PoUW honesty): runMiner falls back to MineOne (random MatMul) when no
-// client task is available in the taskpool. This is "Auto Mining" (PoW +
-// random MatMul) and is NOT a real client order. True Useful Compute happens
-// only via MineWithTask when a task from taskpool is claimed.
+// PoUW integrity: useful-compute blocks are created only from real client tasks.
+// When no task is available, the miner may confirm pending transactions; it
+// does not fabricate synthetic compute jobs or claim them as client work.
 package node
 
 import (
