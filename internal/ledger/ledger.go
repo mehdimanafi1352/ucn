@@ -63,7 +63,7 @@ func TxHash(tx *Transaction) [32]byte {
 func SignTransaction(kp *crypto.MLDSAKeyPair, tx *Transaction) error {
 	tx.PubKey = kp.Public.Bytes()
 	h := TxHash(tx)
-	sig, err := crypto.MLDSA65Sign(kp, h[:], "ucn/tx/v1")
+	sig, err := crypto.MLDSA65Sign(kp, h[:], "ucn/tx/v2")
 	if err != nil {
 		return err
 	}
@@ -104,7 +104,7 @@ func ValidateTransaction(tx *Transaction, expectedChainID string) error {
 		return fmt.Errorf("pubkey parse: %w", err)
 	}
 	h := TxHash(tx)
-	if err := crypto.MLDSA65Verify(pub, h[:], tx.Signature, "ucn/tx/v1"); err != nil {
+	if err := crypto.MLDSA65Verify(pub, h[:], tx.Signature, "ucn/tx/v2"); err != nil {
 		return fmt.Errorf("%w: %v", ErrInvalidSignature, err)
 	}
 	return nil

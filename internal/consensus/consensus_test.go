@@ -41,3 +41,16 @@ func TestNextDifficultyBitsRetargetsWithinBounds(t *testing.T) {
 		t.Fatalf("non-boundary height: got %d bits, want 8", got)
 	}
 }
+
+func TestValidateParamsRejectsInvalidConsensusIntervals(t *testing.T) {
+	params := DefaultTestnetParams
+	params.HalvingInterval = 0
+	if err := ValidateParams(params); err == nil {
+		t.Fatal("zero halving interval was accepted")
+	}
+	params = DefaultTestnetParams
+	params.DifficultyInterval = 0
+	if err := ValidateParams(params); err == nil {
+		t.Fatal("zero difficulty interval was accepted")
+	}
+}

@@ -1,6 +1,10 @@
 package genesis
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/ucn/ucn/internal/consensus"
+)
 
 func TestTestnetCheckpoint(t *testing.T) {
 	b := BuildGenesis(Testnet)
@@ -78,5 +82,33 @@ func TestNoPremine(t *testing.T) {
 		if len(b.Tasks) != 0 {
 			t.Fatalf("%s genesis must have zero tasks", net.ChainID)
 		}
+	}
+}
+func TestGenesisIdentityBindsConsensusParameters(t *testing.T) {
+	base := BuildGenesis(Testnet)
+	mutations := []struct {
+		name string
+		edit func(*Network)
+	}{
+		{name: "block reward", edit: func(n *Network) { n.Params.BlockReward++ }},
+		{name: "maximum dimension", edit: func(n *Network) { n.Params.MaxDim++ }},
+		{name: "difficulty bits", edit: func(n *Network) { n.Params.DifficultyBits++ }},
+		{name: "task capacity", edit: func(n *Network) { n.Params.MaxTasksPerBlk++ }},
+		{name: "difficulty interval", edit: func(n *Network) { n.Params.DifficultyInterval++ }},
+	}
+	for _, tc := range mutations {
+		t.Run(tc.name, func(t *testing.T) {
+			changed := Testnet
+			tc.edit(&changed)
+			if got := BuildGenesis(changed).Hash; got == base.Hash {
+				t.Fatal("genesis identity did not change with consensus parameters")
+			}
+		})
+	}
+}
+
+func TestDefaultTestnetParamsMatchGenesis(t *testing.T) {
+	if consensus.DefaultTestnetParams != Testnet.Params {
+		t.Fatal("default testnet consensus parameters drifted from the registered genesis")
 	}
 }
