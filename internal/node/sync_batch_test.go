@@ -1,0 +1,90 @@
+package node
+
+import (
+	"context"
+	"encoding/json"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/ucn/ucn/internal/crypto"
+	"github.com/ucn/ucn/internal/genesis"
+	"github.com/ucn/ucn/internal/miner"
+	"github.com/ucn/ucn/internal/task"
+)
+
+func makeSyncTestTask(t *testing.T, creator *crypto.MLDSAKeyPair, nonce byte) *task.Task {
+	t.Helper()
+	const dim = 64
+	payload, err := json.Marshal(struct {
+		A []uint32 `json:"a"`
+		B []uint32 `json:"b"`
+	}{A: make([]uint32, dim*dim), B: make([]uint32, dim*dim)})
+	if err != nil { t.Fatal(err) }
+	nonceBytes := make([]byte, 32)
+	for i := range nonceBytes { nonceBytes[i] = nonce }
+	tk, err := task.NewTask(task.TaskTypeMatMul, creator.Public.Bytes(), nonceBytes, payload, []byte("sync-test"), string(payload), "", "", time.Hour)
+	if err != nil { t.Fatal(err) }
+	if err := tk.Assign(creator.Public.Bytes()); err != nil { t.Fatal(err) }
+	return tk
+}
+
+func TestPeerSyncDownloadsBoundedBlockBatch(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	dir := t.TempDir()
+	producer, err := crypto.GenerateMLDSA65KeyPair()
+	if err != nil { t.Fatal(err) }
+	receiver, err := crypto.GenerateMLDSA65KeyPair()
+	if err != nil { t.Fatal(err) }
+
+	newNode := func(name string, kp *crypto.MLDSAKeyPair) *Node {
+		t.Helper()
+		n, err := New(ctx, Config{
+			ChainID: genesis.Testnet.ChainID,
+			ListenAddrs: []string{"/ip4/127.0.0.1/tcp/0"},
+			Identity: kp,
+			IdentityPath: filepath.Join(dir, name+".id"),
+			DBPath: filepath.Join(dir, name+".db"),
+			Params: genesis.Testnet.Params,
+		})
+		if err != nil { t.Fatalf("create %s: %v", name, err) }
+		t.Cleanup(func(){ _ = n.Host().Close(); _ = n.db.Close() })
+		return n
+	}
+	source := newNode("source", producer)
+	target := newNode("target", receiver)
+	m := &miner.Miner{KP: producer, ChainID: genesis.Testnet.ChainID, Params: genesis.Testnet.Params, RewardPub: producer.Public.Bytes()}
+
+	for height := uint64(1); height <= 3; height++ {
+		m.Params = source.paramsForHeight(height)
+		tk := makeSyncTestTask(t, producer, byte(height))
+		block, err := m.MineWithTask(ctx, height, source.Prev(), tk)
+		if err != nil { t.Fatalf("mine block %d: %v", height, err) }
+		if err := source.SubmitBlock(ctx, block); err != nil { t.Fatalf("submit block %d: %v", height, err) }
+	}
+
+	if err := target.Host().H.Connect(ctx, peer.AddrInfo{ID: source.Host().PeerID(), Addrs: source.Host().Addrs()}); err != nil {
+		t.Fatalf("connect target to source: %v", err)
+	}
+	target.SyncFromPeers(ctx)
+	for target.Height() < 3 {
+		select {
+		case <-ctx.Done(): t.Fatalf("sync timeout: target height=%d", target.Height())
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	for height := uint64(1); height <= 3; height++ {
+		got, err := target.store.GetBlock(height)
+		if err != nil { t.Fatalf("target missing block %d: %v", height, err) }
+		if got.Height != height { t.Fatalf("stored block height=%d want %d", got.Height, height) }
+	}
+	sourceBalance, err := source.Ledger().GetBalance(crypto.AddressFromPubKey(producer.Public.Bytes()), ledger.NativeTokenID)
+	if err != nil { t.Fatal(err) }
+	targetBalance, err := target.Ledger().GetBalance(crypto.AddressFromPubKey(producer.Public.Bytes()), ledger.NativeTokenID)
+	if err != nil { t.Fatal(err) }
+	if sourceBalance.Cmp(targetBalance) != 0 {
+		t.Fatalf("ledger reward mismatch after batch sync: source=%s target=%s", sourceBalance, targetBalance)
+	}
+}
