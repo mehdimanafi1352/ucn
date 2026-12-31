@@ -27,3 +27,19 @@ This inventory records what the current UI exposes and what the current Go node 
 ## Completion rule
 
 Do not rebuild a feature that is already present. For every row, update the status only after tests provide evidence. Implement only missing capabilities or the specific unverified/incomplete parts. The UI must be re-enabled only when the corresponding network API and its tests are ready.
+
+## Pre-multinode source audit (2026-12-31)
+
+The following findings are blockers or explicit limitations observed in the current branch source. They are not runtime-test results.
+
+| Priority | Area | Source evidence | Required correction before multi-miner testing |
+|---|---|---|---|
+| BLOCKER | Fork choice / reorganization | `internal/node/node.go`: `onBlock` accepts only a block extending the exact current tip. Its own comment states that fork switching requires ledger undo/replay. The fork index is populated only after a canonical extension is applied; competing valid blocks are discarded. | Implement and test deterministic fork-choice plus atomic state rollback/replay (or an equally safe canonical-state rebuild). Do not run a multi-miner network while nodes can remain on incompatible tips. |
+| BLOCKER | Synchronization recovery | `requestSync`, `onGetBlk`, and `onBlkResp` exchange one block per request. A response with a nonmatching height/parent is silently discarded; there is no demonstrated alternate-peer retry or recovery strategy. | Add bounded, retryable sync sessions with peer fallback, validation, timeout/cancellation, and restart recovery; test gaps, stale responses, disconnects, and divergent peers. |
+| HIGH | Distributed compute-task visibility | `task/submit` adds work to the submitting node's local task pool/store. P2P message types currently include tx, block, getblk, and blkresp only; there is no task announcement/gossip path. | Decide and implement deterministic task publication/availability across nodes, duplicate handling, expiry, assignment and result lifecycle. Until then, do not describe the task pool as a network-wide marketplace. |
+| HIGH | P2P sender/transport binding | `DecodeEnvelope` verifies the ML-DSA envelope signature, but the handler receives the libp2p remote peer separately and the current dispatch path does not bind `SenderPub` to that remote peer identity. | Define the peer identity model and bind authenticated application identities to transport identities, or explicitly document and test why the separation is safe. |
+| HIGH | RPC request parsing | `/tx` and `/block` use the bounded strict JSON decoder. Wallet and task handlers use direct `json.Decoder.Decode` calls, several ignore decode errors, and do not apply the same body-size/trailing-value checks. | Apply shared bounded strict decoding and test malformed, oversized, and trailing JSON on every POST route before exposing RPC beyond loopback. |
+
+### Gate for multi-node testing
+
+A limited follower-sync experiment may be run only after the operator explicitly chooses a single-miner topology and the sync path is tested. A multi-miner/equal-node test remains blocked until fork choice and canonical ledger rollback/replay are implemented and covered by automated tests. This gate does not certify mainnet readiness.
