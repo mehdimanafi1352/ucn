@@ -649,6 +649,11 @@ func (n *Node) onGetBlk(ctx context.Context, from peer.ID, env *p2p.Envelope) {
 func (n *Node) onBlkResp(ctx context.Context, from peer.ID, env *p2p.Envelope) {
 	var batch blockBatch
 	if err := json.Unmarshal(env.Payload, &batch); err != nil { return }
+	if len(batch.Blocks) > maxSyncBatchBlocks {
+		log.Printf("[sync] oversized block batch from %s: %d blocks", from.ShortString(), len(batch.Blocks))
+		n.requestNextBatchFromPeers(ctx)
+		return
+	}
 	// Accept the previous single-block response format during rolling upgrades.
 	if len(batch.Blocks) == 0 {
 		var legacy consensus.Block
