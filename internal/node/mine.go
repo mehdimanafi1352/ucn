@@ -144,6 +144,8 @@ func (n *Node) serveMine(mux *http.ServeMux) {
 		st.mu.Lock()
 		running := st.running
 		rewardPub := hex.EncodeToString(st.address)
+		rewardAddressBytes := crypto.SHA3_256(st.address)
+		rewardAddress := hex.EncodeToString(rewardAddressBytes[:])
 		st.mu.Unlock()
 		pendingTasks := n.pool.Size()
 		pendingTransactions := n.MempoolSize()
@@ -152,6 +154,7 @@ func (n *Node) serveMine(mux *http.ServeMux) {
 			"running": running,
 			"height": n.Height(),
 			"reward_pubkey": rewardPub,
+			"reward_address": rewardAddress,
 			"pending_tasks": pendingTasks,
 			"pending_transactions": pendingTransactions,
 			"waiting_for_work": running && pendingTasks == 0 && pendingTransactions == 0,
