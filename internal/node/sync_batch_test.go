@@ -70,6 +70,13 @@ func TestPeerSyncDownloadsBoundedBlockBatch(t *testing.T) {
 	m := &miner.Miner{KP: producer, ChainID: genesis.Testnet.ChainID, Params: genesis.Testnet.Params, RewardPub: producer.Public.Bytes()}
 
 	for height := uint64(1); height <= 3; height++ {
+		if height > 1 {
+			parent, err := source.store.GetBlock(height - 1)
+			if err != nil { t.Fatal(err) }
+			for time.Now().Unix() <= parent.Timestamp {
+				select { case <-ctx.Done(): t.Fatal("wait for median-time-past timestamp"); case <-time.After(10 * time.Millisecond): }
+			}
+		}
 		m.Params = source.paramsForHeight(height)
 		tk := makeSyncTestTask(t, producer, byte(height))
 		block, err := m.MineWithTask(ctx, height, source.Prev(), tk)
