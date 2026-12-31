@@ -8,6 +8,7 @@ import Exchange from './components/Exchange.jsx'
 import Gateway from './components/Gateway.jsx'
 import Settings from './components/Settings.jsx'
 import Mining from './components/Mining.jsx'
+import ComputeMarket from './components/ComputeMarket.jsx'
 import { api } from './api.js'
 
 export default function App() {
@@ -16,11 +17,15 @@ export default function App() {
   const [online, setOnline] = useState(false)
   const [theme, setTheme] = useState(localStorage.getItem('ucn_theme') || 'dark')
   const [searchResult, setSearchResult] = useState(null)
+  const [accent, setAccent] = useState(localStorage.getItem('ucn_accent') || '#36d6b0')
+  const [density, setDensity] = useState(localStorage.getItem('ucn_density') || 'comfortable')
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
     localStorage.setItem('ucn_theme', theme)
-  }, [theme])
+    document.documentElement.style.setProperty('--accent', accent)
+    document.documentElement.dataset.density = density
+  }, [theme, accent, density])
 
   const refresh = useCallback(async () => {
     try {
@@ -47,6 +52,7 @@ export default function App() {
       {tab === 'wallet'   && <Wallet onChange={refresh} />}
       {tab === 'explorer' && <Explorer searchResult={searchResult} onClearSearch={() => setSearchResult(null)} />}
       {tab === 'exchange' && <Exchange />}
+      {tab === 'compute' && <ComputeMarket />}
       {tab === 'gateway'  && (
         <div>
           <Gateway />
@@ -55,7 +61,7 @@ export default function App() {
           </div>
         </div>
       )}
-      {tab === 'settings' && <Settings onSaved={refresh} />}
+      {tab === 'settings' && <Settings onSaved={refresh} theme={theme} setTheme={setTheme} accent={accent} setAccent={setAccent} density={density} setDensity={setDensity} />}
       {tab === 'mining' && <Mining status={status} onRefresh={refresh} />}
     </Layout>
   )
