@@ -3,9 +3,11 @@ package node
 import (
 	"embed"
 	"io/fs"
+	"mime"
 	"net/http"
 	"path"
 	"strings"
+	"strconv"
 )
 
 // The production React build is copied here by the release workflow.
@@ -19,8 +21,6 @@ func (n *Node) serveUI(mux *http.ServeMux) {
 	if err != nil {
 		return
 	}
-	files := http.FileServer(http.FS(uiFS))
-
 	// Keep legacy UI entry points working after the React app is embedded.
 	mux.HandleFunc("/ui/dashboard.html", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/", http.StatusFound)
@@ -41,10 +41,21 @@ func (n *Node) serveUI(mux *http.ServeMux) {
 		if info, statErr := fs.Stat(uiFS, name); statErr != nil || info.IsDir() {
 			name = "index.html"
 		}
-		clone := r.Clone(r.Context())
-		urlCopy := *r.URL
-		urlCopy.Path = "/" + name
-		clone.URL = &urlCopy
-		files.ServeHTTP(w, clone)
+		content, readErr := fs.ReadFile(uiFS, name)
+		if readErr != nil {
+			http.NotFound(w, r)
+			return
+		}
+		contentType := mime.TypeByExtension(path.Ext(name))
+		if name == "index.html" {
+			contentType = "text/html; charset=utf-8"
+		}
+		if contentType != "" {
+			w.Header().Set("Content-Type", contentType)
+		}
+		w.Header().Set("Content-Length", strconv.Itoa(len(content)))
+		if r.Method != http.MethodHead {
+			_, _ = w.Write(content)
+		}
 	})
 }
