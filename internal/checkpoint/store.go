@@ -26,17 +26,24 @@ func heightKey(h uint64) []byte {
 
 // Put writes a checkpoint to the DB and updates the "latest" pointer.
 func (s *Store) Put(c *Checkpoint) error {
+	return s.db.Update(func(txn *badger.Txn) error { return s.PutTxn(txn, c) })
+}
+
+// PutTxn stores a checkpoint and advances its latest pointer in the caller's
+// transaction, allowing checkpoint state to commit atomically with a block.
+func (s *Store) PutTxn(txn *badger.Txn, c *Checkpoint) error {
+	if txn == nil || c == nil {
+		return errors.New("checkpoint: nil transaction or checkpoint")
+	}
 	data, err := json.Marshal(c)
 	if err != nil {
 		return err
 	}
-	return s.db.Update(func(txn *badger.Txn) error {
-		if err := txn.Set(heightKey(c.Height), data); err != nil {
-			return err
-		}
-		latest := []byte(fmt.Sprintf("%d", c.Height))
-		return txn.Set([]byte(keyLatest), latest)
-	})
+	if err := txn.Set(heightKey(c.Height), data); err != nil {
+		return err
+	}
+	latest := []byte(fmt.Sprintf("%d", c.Height))
+	return txn.Set([]byte(keyLatest), latest)
 }
 
 // Get returns the checkpoint at height h, or ErrNotFound.
