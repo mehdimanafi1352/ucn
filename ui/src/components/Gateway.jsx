@@ -58,7 +58,8 @@ export default function Gateway() {
   return (
     <div className="grid">
       <div className="glass card span-2">
-        <div className="card-header"><h3 className="card-title">🏦 فاکتور پرداخت محلی</h3><span className="pill warn">بدون تأیید خودکار</span></div>\n        <p className="muted">فاکتورها فقط در همین مرورگر ذخیره می‌شوند. علامت‌گذاری پرداخت دستی است و از روی بلاکچین بررسی نمی‌شود.</p>
+        <div className="card-header"><h3 className="card-title">🏦 فاکتور پرداخت محلی</h3><span className="pill warn">بدون تأیید خودکار</span></div>
+        <p className="muted">فاکتورها فقط در همین مرورگر ذخیره می‌شوند. علامت‌گذاری پرداخت دستی است و از روی بلاکچین بررسی نمی‌شود.</p>
         <div className="row">
           <input className="input" placeholder="توضیح (اختیاری)"
                  value={description} onChange={e => setDescription(e.target.value)} style={{ flex: 2 }} />
