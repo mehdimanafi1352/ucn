@@ -1,6 +1,7 @@
 package node
 
 import (
+	"errors"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -13,6 +14,8 @@ import (
 	"github.com/ucn/ucn/internal/crypto"
 	"github.com/ucn/ucn/internal/p2p"
 	"github.com/ucn/ucn/internal/task"
+	"github.com/ucn/ucn/internal/taskpool"
+	"github.com/ucn/ucn/internal/state"
 )
 
 func (n *Node) serveTask(mux *http.ServeMux) {
@@ -63,7 +66,12 @@ func (n *Node) handleTaskSubmit(w http.ResponseWriter, r *http.Request) {
 		MetaHex     string `json:"meta_hex"`
 		DeadlineSec int64  `json:"deadline_sec"`
 	}
-	if err := decodeJSONBody(w, r, &req, 1<<20); err != nil {
+	if err := decodeJSONBody(w, r, &req, 4<<20); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			http.Error(w, "task request exceeds the 4 MiB limit", http.StatusRequestEntityTooLarge)
+			return
+		}
 		http.Error(w, "bad json", http.StatusBadRequest)
 		return
 	}
@@ -89,10 +97,18 @@ func (n *Node) handleTaskSubmit(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		nonce, err = hex.DecodeString(stripHexPrefix(req.NonceHex))
-		if err != nil || len(nonce) < 16 {
-			http.Error(w, "nonce_hex must be >= 16 bytes", http.StatusBadRequest)
+		if err != nil {
+			http.Error(w, "bad nonce_hex", http.StatusBadRequest)
 			return
 		}
+		if err := crypto.ValidateCommitmentNonce(nonce); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
+	if len(req.PayloadHex) > 4<<20 {
+		http.Error(w, "payload exceeds the 2 MiB limit", http.StatusRequestEntityTooLarge)
+		return
 	}
 	payload, err := hex.DecodeString(stripHexPrefix(req.PayloadHex))
 	if err != nil || len(payload) == 0 {
@@ -120,6 +136,10 @@ func (n *Node) handleTaskSubmit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, fmt.Sprintf("dim %d outside [%d,%d]", dim, n.cfg.Params.MinDim, n.cfg.Params.MaxDim), http.StatusBadRequest)
 		return
 	}
+	if len(req.MetaHex) > 128<<10 {
+		http.Error(w, "metadata exceeds the 64 KiB limit", http.StatusRequestEntityTooLarge)
+		return
+	}
 	meta := []byte{}
 	if req.MetaHex != "" {
 		meta, err = hex.DecodeString(stripHexPrefix(req.MetaHex))
@@ -144,16 +164,28 @@ func (n *Node) handleTaskSubmit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid task: "+err.Error(), http.StatusBadRequest)
 		return
 	}
-	if n.pool.Size() >= 10000 {
-		http.Error(w, "task pool capacity reached", http.StatusTooManyRequests)
-		return
-	}
 	env, err := p2p.NewEnvelope(n.cfg.Identity, p2p.MsgTask, tk)
 	if err != nil {
 		http.Error(w, "task announcement: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if err := n.store.PutTask(tk); err != nil {
+	if err := n.pool.Add(tk); err != nil {
+		switch {
+		case errors.Is(err, taskpool.ErrDuplicate):
+			http.Error(w, "task already exists", http.StatusConflict)
+		case errors.Is(err, taskpool.ErrFull):
+			http.Error(w, "task queue is at capacity", http.StatusServiceUnavailable)
+		default:
+			http.Error(w, "invalid task", http.StatusBadRequest)
+		}
+		return
+	}
+	if err := n.store.PutTaskIfAbsent(tk); err != nil {
+		n.pool.Remove(tk.ID)
+		if errors.Is(err, state.ErrConflict) {
+			http.Error(w, "task already exists", http.StatusConflict)
+			return
+		}
 		http.Error(w, "persist task: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -161,10 +193,10 @@ func (n *Node) handleTaskSubmit(w http.ResponseWriter, r *http.Request) {
 	fresh := n.markTaskSeenLocked(tk.ID)
 	n.mu.Unlock()
 	if !fresh {
+		n.pool.Remove(tk.ID)
 		http.Error(w, "duplicate task", http.StatusConflict)
 		return
 	}
-	n.pool.Add(tk)
 	n.host.Broadcast(r.Context(), env)
 	writeJSON(w, 200, map[string]any{
 		"id":           hex.EncodeToString(tk.ID[:]),
