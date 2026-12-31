@@ -39,7 +39,7 @@ func (n *Node) handleTaskSubmit(w http.ResponseWriter, r *http.Request) {
 		MetaHex     string `json:"meta_hex"`
 		DeadlineSec int64  `json:"deadline_sec"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := decodeJSONBody(w, r, &req, 1<<20); err != nil {
 		http.Error(w, "bad json", http.StatusBadRequest)
 		return
 	}
