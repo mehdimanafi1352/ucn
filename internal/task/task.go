@@ -82,8 +82,16 @@ func (t *Task) ValidatePending() error {
 		return fmt.Errorf("task: invalid creator key: %w", err)
 	}
 	if err := crypto.ValidateCommitmentNonce(t.Nonce); err != nil { return err }
-	if t.CreatedAt <= 0 || t.Deadline <= t.CreatedAt || t.Deadline <= time.Now().Unix() {
+	now := time.Now().Unix()
+	if t.CreatedAt <= 0 || t.Deadline <= t.CreatedAt || t.Deadline <= now {
 		return errors.New("task: invalid or expired deadline")
+	}
+	const maxLifetimeSeconds = int64((24 * time.Hour) / time.Second)
+	const allowedClockSkewSeconds = int64(300)
+	if t.CreatedAt > now+allowedClockSkewSeconds ||
+		t.Deadline-t.CreatedAt > maxLifetimeSeconds+allowedClockSkewSeconds ||
+		t.Deadline > now+maxLifetimeSeconds+allowedClockSkewSeconds {
+		return errors.New("task: creation time or lifetime out of bounds")
 	}
 	if len(t.PayloadRef) == 0 || len(t.PayloadRef) > 1<<20 || len(t.Meta) > 64<<10 {
 		return errors.New("task: payload or metadata size out of bounds")
