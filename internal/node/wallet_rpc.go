@@ -84,8 +84,15 @@ func (n *Node) serveWallet(mux *http.ServeMux) {
 		if req.File == "" {
 			req.File = "wallet.dat"
 		}
-		_ = os.MkdirAll(walletDir, 0o700)
-		path := filepath.Join(walletDir, req.File)
+		if err := os.MkdirAll(walletDir, 0o700); err != nil {
+			http.Error(w, "wallet directory: "+err.Error(), http.StatusInternalServerError)
+			return
+		}
+		path, err := walletFilePath(walletDir, req.File)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		wlt, err := wallet.Restore(path, req.Pass, req.Mnemonic)
 		if err != nil {
 			writeJSON(w, 400, map[string]string{"error": err.Error()})
