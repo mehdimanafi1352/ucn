@@ -110,13 +110,17 @@ func main() {
 	}
 
 	go func() {
-		if err := n.StartRPC(ctx, *rpcAddr); err != nil {
+		err := n.StartRPC(ctx, *rpcAddr, func() {
+			// Only open the UI after this process has successfully bound the RPC port.
+			// This prevents an unrelated older node on the same port from being mistaken for this node.
+			if !*noBrowser {
+				go openUIWhenReady(ctx, *rpcAddr)
+			}
+		})
+		if err != nil {
 			log.Printf("[rpc] error: %v", err)
 		}
 	}()
-	if !*noBrowser {
-		go openUIWhenReady(ctx, *rpcAddr)
-	}
 
 	// Built-in mining (only if -reward is given)
 	if *rewardHex != "" {
