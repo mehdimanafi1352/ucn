@@ -48,11 +48,12 @@ export default function Exchange() {
     if (!address) { setErr('کیف پول باز نیست'); return }
     if (!settleTo || !settleAmount) { setErr('آدرس و مقدار را وارد کنید'); return }
     try {
+      const balance = await api.walletBalance()
       const r = await api.walletSend(
         settleTo.trim().toLowerCase().replace(/^0x/, ''),
         parseAmount(settleAmount),
         parseAmount(settleFee || '0'),
-        0
+        Number(balance.nonce)
       )
       setMsg('تراکنش به نود ارسال شد؛ تأیید در بلاک هنوز بررسی نشده: ' + (r.txhash || ''))
       setSelected(null)
