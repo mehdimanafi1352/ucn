@@ -19,6 +19,8 @@ export default function Layout({ tab, setTab, status, online, theme, setTheme, o
     { id: 'compute',   label: 'بازار محاسبات', icon: '◈' },
     { id: 'mining',    label: 'استخراج', icon: '⛏️' },
     { id: 'gateway',   label: t('gateway'),   icon: '🏦' },
+    { id: 'rial-deposit', label: 'واریز ریالی', icon: '﷼' },
+    { id: 'usdt-deposit', label: 'واریز USDT', icon: '₮' },
     { id: 'settings',  label: t('settings'),  icon: '⚙️' },
   ]
 
