@@ -239,3 +239,35 @@
 .table th{background:rgba(255,255,255,.035)}.input{border-radius:10px}
 @media(max-width:850px){.app{grid-template-columns:76px minmax(0,1fr)}.sidebar{padding:16px 9px}.brand{justify-content:center}.brand-text,.nav-item span:not(.icon),.sidebar-footer .rpc{display:none}.nav-item{justify-content:center;padding:10px 4px}.sidebar-footer{align-items:center}.topbar{flex-wrap:wrap}.topbar .actions{width:100%;margin:0;overflow:auto}.content{padding:14px}}
 @media(max-width:560px){.app{grid-template-columns:1fr;grid-template-rows:1fr 66px}.sidebar{grid-row:2;grid-column:1;flex-direction:row;padding:6px 8px;border:0;border-top:1px solid var(--border-strong);overflow-x:auto}.brand,.sidebar-footer{display:none}.nav{flex-direction:row;flex:1;justify-content:space-around}.nav-item{min-width:46px}.main{grid-row:1;grid-column:1}.nav-item span:not(.icon){display:none}.nav-item .icon{font-size:18px}}
+
+
+/* Reference-led UCN interface activation */
+:root{--accent:#36d6b0;--accent-2:#7798ff;--bg-0:#080d17;--bg-1:#0d1522;--bg-2:#121d2d;--surface:rgba(18,29,45,.82);--border:rgba(145,170,210,.13);--border-strong:rgba(145,170,210,.23)}
+body{background:radial-gradient(ellipse at 78% 0%,rgba(64,103,190,.14),transparent 34%),radial-gradient(ellipse at 8% 100%,rgba(25,190,150,.08),transparent 32%),var(--bg-0)}
+.app{grid-template-columns:252px minmax(0,1fr)}
+.sidebar{background:linear-gradient(180deg,#101a2a 0%,#0a111d 100%);border-left:1px solid rgba(145,170,210,.14);padding:25px 17px}
+.brand{padding:4px 8px 22px;border-bottom:1px solid var(--border)}
+.brand-logo{width:44px;height:44px;border-radius:14px;background:linear-gradient(145deg,#39d9b4,#5378e8);box-shadow:0 8px 26px rgba(54,214,176,.2)}
+.brand-text .title{font-size:19px;letter-spacing:.08em}.brand-text .sub{font-size:9px;letter-spacing:.12em}
+.nav{gap:7px}.nav-item{min-height:45px;padding:10px 13px;border:1px solid transparent;border-radius:12px;font-size:13px}
+.nav-item.active{background:linear-gradient(100deg,rgba(54,214,176,.16),rgba(119,152,255,.07));border-color:rgba(54,214,176,.18);color:#63e5c4}
+.nav-item.active:before{right:auto;left:0;width:3px;height:22px}
+.nav-item .icon{font-size:16px}
+.sidebar-footer{gap:10px}
+.topbar{min-height:76px;padding:14px 28px;background:rgba(9,15,25,.82);border-bottom:1px solid var(--border)}
+.topbar .omnisearch{max-width:560px}.topbar .actions{gap:8px}
+.content{padding:28px;scrollbar-color:#34445b transparent}
+.glass,.panel,.kpi{border:1px solid rgba(145,170,210,.13);background:linear-gradient(145deg,rgba(22,34,52,.94),rgba(13,22,36,.94));box-shadow:0 12px 34px rgba(0,0,0,.16);border-radius:17px}
+.glass:hover{border-color:rgba(119,152,255,.28)}
+.kpi{position:relative;overflow:hidden;padding:20px 21px;min-height:116px}
+.kpi:after{content:'';position:absolute;width:90px;height:90px;border-radius:50%;left:-34px;bottom:-48px;background:rgba(54,214,176,.07);filter:blur(2px)}
+.kpi-label{font-size:11px;color:#91a2ba;letter-spacing:.03em;text-transform:none}
+.kpi-value{font-size:30px;letter-spacing:-.04em;color:#eef5ff;margin-top:10px}
+.dash-header h1{font-size:25px;letter-spacing:-.03em}
+.panel{padding:21px}.panel h3{color:#a9b9d0;font-size:13px;text-transform:none;letter-spacing:0}
+.kv{grid-template-columns:110px minmax(0,1fr)}.kv dd{color:#dce7f7;overflow-wrap:anywhere}
+.table th{background:rgba(119,152,255,.06);color:#9eafc8}.table td{border-bottom-color:rgba(145,170,210,.09)}
+.btn{border-radius:10px}.btn-primary{background:linear-gradient(135deg,#42dcb8,#6e9aff);color:#07121c}
+.input{background:#0b1422;border-color:rgba(145,170,210,.2)}
+@media(max-width:900px){.app{grid-template-columns:76px minmax(0,1fr)}.sidebar{padding:17px 9px}.brand{justify-content:center}.brand-text,.nav-item span:not(.icon),.sidebar-footer .rpc{display:none}.nav-item{justify-content:center;padding:10px 4px}.sidebar-footer{align-items:center}.topbar{flex-wrap:wrap}.topbar .actions{width:100%;margin:0;overflow:auto}.content{padding:16px}}
+@media(max-width:560px){.app{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 64px}.sidebar{grid-row:2;grid-column:1;flex-direction:row;padding:5px 8px}.brand,.sidebar-footer{display:none}.nav{flex-direction:row;flex:1;justify-content:space-around}.nav-item{min-width:42px;min-height:48px}.main{grid-row:1;grid-column:1}.nav-item span:not(.icon){display:none}.nav-item .icon{font-size:18px}.topbar{padding:10px 12px}.content{padding:12px}}
