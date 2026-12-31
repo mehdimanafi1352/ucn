@@ -536,6 +536,24 @@ func (n *Node) removeIncludedMempoolTransactionsLocked(b *consensus.Block) {
 	n.mempoolBytes = bytesUsed
 }
 
+func (n *Node) persistBlockTxn(txn *badger.Txn, b *consensus.Block) error {
+	if txn == nil || b == nil {
+		return errors.New("node: nil block transaction or block")
+	}
+	if err := n.store.PutBlockTxn(txn, b); err != nil {
+		return err
+	}
+	for _, tk := range b.Tasks {
+		if tk == nil {
+			continue
+		}
+		if err := n.store.PutTaskTxn(txn, tk); err != nil {
+			return fmt.Errorf("persist task %x: %w", tk.ID[:4], err)
+		}
+	}
+	return nil
+}
+
 func (n *Node) applyBlock(b *consensus.Block) error {
 	n.mu.Lock()
 	defer n.mu.Unlock()
