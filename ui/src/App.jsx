@@ -1,5 +1,4 @@
-﻿import React, { useState, useEffect, useCallback } from 'react'
-import PaymentOptions from './PaymentOptions'
+import React, { useState, useEffect, useCallback } from 'react'
 import Layout from './components/Layout.jsx'
 import Dashboard from './components/Dashboard.jsx'
 import Wallet from './components/Wallet.jsx'
@@ -53,16 +52,9 @@ export default function App() {
       {tab === 'explorer' && <Explorer searchResult={searchResult} onClearSearch={() => setSearchResult(null)} />}
       {tab === 'exchange' && <Exchange />}
       {tab === 'compute' && <ComputeMarket />}
-      {tab === 'gateway'  && (
-        <div>
-          <Gateway />
-          <div style={{ marginTop: 16 }}>
-            <PaymentOptions />
-          </div>
-        </div>
-      )}
+      {tab === 'gateway'  && <Gateway />}
       {tab === 'settings' && <Settings onSaved={refresh} theme={theme} setTheme={setTheme} accent={accent} setAccent={setAccent} density={density} setDensity={setDensity} />}
-      {tab === 'mining' && <Mining status={status} onRefresh={refresh} />}
+      {tab === 'mining'   && <Mining status={status} onRefresh={refresh} />}
     </Layout>
   )
 }
