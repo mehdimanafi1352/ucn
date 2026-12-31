@@ -68,3 +68,30 @@ func TestCORSMiddlewareRejectsForeignOrigin(t *testing.T) {
 		t.Fatalf("foreign origin was not rejected: status=%d", rec.Code)
 	}
 }
+
+func TestEmbeddedUIRootServesIndex(t *testing.T) {
+	mux := http.NewServeMux()
+	(*Node)(nil).serveUI(mux)
+	req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1/", nil)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("embedded UI root returned status %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "UCN Node UI") {
+		t.Fatalf("embedded UI index was not served: %q", rec.Body.String())
+	}
+}
+
+func TestLegacyUIEntryPointsRedirectToRoot(t *testing.T) {
+	mux := http.NewServeMux()
+	(*Node)(nil).serveUI(mux)
+	for _, target := range []string{"/ui/dashboard.html", "/ui/wallet.html"} {
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1"+target, nil)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/" {
+			t.Fatalf("legacy path %s: status=%d location=%q", target, rec.Code, rec.Header().Get("Location"))
+		}
+	}
+}
