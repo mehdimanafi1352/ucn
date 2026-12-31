@@ -21,6 +21,14 @@ func (n *Node) serveUI(mux *http.ServeMux) {
 	}
 	files := http.FileServer(http.FS(uiFS))
 
+	// Keep legacy UI entry points working after the React app is embedded.
+	mux.HandleFunc("/ui/dashboard.html", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/", http.StatusFound)
+	})
+	mux.HandleFunc("/ui/wallet.html", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/", http.StatusFound)
+	})
+
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			http.NotFound(w, r)
