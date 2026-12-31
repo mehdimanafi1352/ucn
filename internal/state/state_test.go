@@ -118,12 +118,15 @@ func TestTaskMetadataRoundTripsThroughPersistentStore(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	defer db.Close()
 	store := NewStore(db)
-	tk := &task.Task{Status: task.StatusPending, Meta: []byte(`{"priority":"normal"}`), PayloadRef: `{"a":[1],"b":[2]}`}
+	tk := &task.Task{Status: task.StatusPending, Meta: []byte(`{"priority":"normal"}`), PayloadRef: `{"a":[1],"b":[2]}`, ModelRef: "model-v2", InputRef: "input-v2", OutputRef: "output-v2"}
 	tk.ID[0] = 0x99
 	if err := store.PutTask(tk); err != nil { t.Fatal(err) }
 	got, err := store.GetTask(tk.ID)
 	if err != nil { t.Fatal(err) }
 	if string(got.Meta) != string(tk.Meta) {
 		t.Fatalf("metadata mismatch: got %q want %q", got.Meta, tk.Meta)
+	}
+	if got.ModelRef != tk.ModelRef || got.InputRef != tk.InputRef || got.OutputRef != tk.OutputRef {
+		t.Fatalf("task references mismatch: got model=%q input=%q output=%q", got.ModelRef, got.InputRef, got.OutputRef)
 	}
 }
