@@ -1,4 +1,5 @@
 name: Verify UCN
+# Validate the integrated protocol branch on every update.
 
 concurrency:
   group: ucn-verification-${{ github.ref }}
