@@ -2,6 +2,7 @@ package node
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -170,15 +171,42 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 
 	// ─── Load blocks from disk ───
 	if _, err := n.store.GetBlock(0); err != nil {
-		_ = n.store.PutBlock(genBlock)
+		if !errors.Is(err, state.ErrNotFound) {
+			return nil, fmt.Errorf("read genesis block: %w", err)
+		}
+		if err := db.Update(func(txn *badger.Txn) error {
+			if err := n.store.PutBlockTxn(txn, genBlock); err != nil { return err }
+			return n.store.SetMetaTxn(txn, "chain-height", crypto.Uint64ToBytes(0))
+		}); err != nil {
+			return nil, fmt.Errorf("persist genesis block: %w", err)
+		}
 	}
 
-	var lastHeight uint64 = 0
-	for h := uint64(0); h < 100000; h++ {
-		if _, err := n.store.GetBlock(h); err != nil {
-			break
+	var lastHeight uint64
+	heightMeta, metaErr := n.store.GetMeta("chain-height")
+	switch {
+	case metaErr == nil:
+		if len(heightMeta) != 8 { return nil, fmt.Errorf("invalid persisted chain height metadata") }
+		lastHeight = binary.BigEndian.Uint64(heightMeta)
+		if _, err := n.store.GetBlock(lastHeight); err != nil {
+			return nil, fmt.Errorf("chain height metadata points to missing block %d: %w", lastHeight, err)
 		}
-		lastHeight = h
+	case errors.Is(metaErr, state.ErrNotFound):
+		// Upgrade legacy databases without a height index. Scan until the first
+		// missing canonical height; there is deliberately no fixed chain cap.
+		for h := uint64(0); ; h++ {
+			if _, err := n.store.GetBlock(h); err != nil {
+				if !errors.Is(err, state.ErrNotFound) { return nil, fmt.Errorf("scan block height %d: %w", h, err) }
+				break
+			}
+			lastHeight = h
+			if h == ^uint64(0) { return nil, fmt.Errorf("chain height exhausted") }
+		}
+		if err := n.store.SetMeta("chain-height", crypto.Uint64ToBytes(lastHeight)); err != nil {
+			return nil, fmt.Errorf("persist chain height index: %w", err)
+		}
+	default:
+		return nil, fmt.Errorf("read chain height metadata: %w", metaErr)
 	}
 
 	startH := uint64(0)
@@ -201,7 +229,8 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 	}
 
 	if lastHeight > 0 {
-		lastBlock, _ := n.store.GetBlock(lastHeight)
+		lastBlock, err := n.store.GetBlock(lastHeight)
+		if err != nil { return nil, fmt.Errorf("load canonical tip %d: %w", lastHeight, err) }
 		n.height = lastHeight
 		n.prev = lastBlock.Hash
 		n.currentDim = lastBlock.Dim
@@ -357,6 +386,9 @@ func (n *Node) blockPersistence(b *consensus.Block) (func(*badger.Txn) error, er
 	}
 	return func(txn *badger.Txn) error {
 		if err := n.store.PutBlockTxn(txn, b); err != nil {
+			return err
+		}
+		if err := n.store.SetMetaTxn(txn, "chain-height", crypto.Uint64ToBytes(b.Height)); err != nil {
 			return err
 		}
 		for _, tk := range b.Tasks {
