@@ -511,14 +511,27 @@ func (n *Node) onTask(ctx context.Context, from peer.ID, env *p2p.Envelope) {
 		return
 	}
 	if n.pool.Size() >= 10000 { return }
+	n.mu.Lock()
+	if _, seen := n.seenTasks[tk.ID]; seen {
+		n.mu.Unlock()
+		return
+	}
+	if _, err := n.store.GetTask(tk.ID); err == nil {
+		n.markTaskSeenLocked(tk.ID)
+		n.mu.Unlock()
+		return
+	} else if !errors.Is(err, state.ErrNotFound) {
+		n.mu.Unlock()
+		log.Printf("[p2p] read task %x: %v", tk.ID[:4], err)
+		return
+	}
 	if err := n.store.PutTask(&tk); err != nil {
+		n.mu.Unlock()
 		log.Printf("[p2p] persist task %x: %v", tk.ID[:4], err)
 		return
 	}
-	n.mu.Lock()
-	fresh := n.markTaskSeenLocked(tk.ID)
+	n.markTaskSeenLocked(tk.ID)
 	n.mu.Unlock()
-	if !fresh { return }
 	n.pool.Add(&tk)
 	n.host.BroadcastExcept(ctx, from, env)
 }
