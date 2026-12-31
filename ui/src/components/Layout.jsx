@@ -16,6 +16,7 @@ export default function Layout({ tab, setTab, status, online, theme, setTheme, o
     { id: 'wallet',    label: t('wallet'),    icon: '👛' },
     { id: 'explorer',  label: t('explorer'),  icon: '🔍' },
     { id: 'exchange',  label: t('exchange'),  icon: '💱' },
+    { id: 'compute',   label: 'بازار محاسبات', icon: '◈' },
     { id: 'mining',    label: 'استخراج', icon: '⛏️' },
     { id: 'gateway',   label: t('gateway'),   icon: '🏦' },
     { id: 'settings',  label: t('settings'),  icon: '⚙️' },
