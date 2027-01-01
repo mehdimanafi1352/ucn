@@ -60,7 +60,7 @@ try {
         $out=Join-Path $dir "stdout.log"
         $err=Join-Path $dir "stderr.log"
         $rel="local-testnet/$($n.Name)"
-        $args=@(
+        $procArgs=@(
             "-chain ucn-testnet-1",
             "-db $rel/node.db",
             "-key $rel/node.key",
@@ -71,9 +71,9 @@ try {
         )
         foreach ($peerName in $n.Peers) {
             $peerPort=($nodes | Where-Object Name -eq $peerName).P2P
-            $args += "-peer /ip4/127.0.0.1/tcp/$peerPort/p2p/$($peerIds[$peerName])"
+            $procArgs += "-peer /ip4/127.0.0.1/tcp/$peerPort/p2p/$($peerIds[$peerName])"
         }
-        $p=Start-Process -FilePath $exe -ArgumentList $args -WorkingDirectory $repoRoot -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
+        $p=Start-Process -FilePath $exe -ArgumentList $procArgs -WorkingDirectory $repoRoot -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
         $started.Add([pscustomobject]@{Name=$n.Name;Id=$p.Id;StartTimeUtc=$p.StartTime.ToUniversalTime().ToString("o");P2P=$n.P2P;RPC=$n.RPC;Log=$out})
         $peerIds[$n.Name]=Wait-PeerId $p $out $n.Name
         Wait-Api $n.RPC $n.Name
