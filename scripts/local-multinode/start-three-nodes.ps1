@@ -48,6 +48,17 @@ function Wait-Api([int]$Port,[string]$Name) {
     }
     throw "$Name API did not become ready on port $Port"
 }
+function Wait-PeerCount([int]$Port,[string]$Name,[int]$Expected) {
+    $until=(Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $until) {
+        try {
+            $health=Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 2
+            if ([int]$health.peers -ge $Expected) { return }
+        } catch {}
+        Start-Sleep -Milliseconds 300
+    }
+    throw "$Name did not reach $Expected connected peers on RPC port $Port"
+}
 foreach ($n in $nodes) {
     Test-FreePort $n.P2P "TCP"
     Test-FreePort $n.P2P "UDP"
@@ -79,6 +90,7 @@ try {
         Wait-Api $n.RPC $n.Name
         Write-Host "$($n.Name): PeerID=$($peerIds[$n.Name]) P2P=$($n.P2P) RPC=$($n.RPC)" -ForegroundColor Green
     }
+    foreach ($n in $nodes) { Wait-PeerCount $n.RPC $n.Name 2 }
     $state=Join-Path $data "processes.json"
     $started | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $state -Encoding UTF8
     Write-Host "Three nodes running. Process list: $state" -ForegroundColor Cyan
