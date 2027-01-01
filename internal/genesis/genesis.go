@@ -8,7 +8,12 @@ import (
 	"github.com/ucn/ucn/internal/task"
 )
 
-const GenesisTimestamp = int64(1762300000)
+const (
+	TestnetGenesisSeed = "UCN/v1/testnet-genesis-2026-11-04"
+	StagingGenesisSeed = "UCN/v1/staging-genesis-2026-11-04"
+	MainnetGenesisSeed = "UCN/v1/mainnet-genesis-2026-11-04"
+	GenesisTimestamp   = int64(1762300000)
+)
 
 const (
 	TestnetGenesisHash       = "fe11a78da8e12aa6c0efd83f9e453a450c9ec35fc7374573cdc8f5a03e5d4875"
@@ -25,6 +30,7 @@ const (
 type Network struct {
 	ChainID           string
 	Timestamp         int64
+	Seed              string // retained as legacy metadata; never used to derive genesis
 	ExpectedHash      string
 	ExpectedStateRoot string
 	ExpectedMerkleRoot string
@@ -36,6 +42,7 @@ var (
 	Testnet = Network{
 		ChainID: "ucn-testnet-1",
 		Timestamp: GenesisTimestamp,
+		Seed: TestnetGenesisSeed,
 		ExpectedHash: TestnetGenesisHash,
 		ExpectedStateRoot: TestnetStateRoot,
 		ExpectedMerkleRoot: TestnetMerkleRoot,
@@ -50,6 +57,7 @@ var (
 	Staging = Network{
 		ChainID: "ucn-staging-1",
 		Timestamp: GenesisTimestamp,
+		Seed: StagingGenesisSeed,
 		ExpectedHash: StagingGenesisHash,
 		ExpectedStateRoot: StagingStateRoot,
 		ExpectedMerkleRoot: StagingMerkleRoot,
@@ -64,6 +72,7 @@ var (
 	Mainnet = Network{
 		ChainID: "ucn-mainnet-1",
 		Timestamp: 1793832000,
+		Seed: MainnetGenesisSeed,
 		ExpectedHash: MainnetGenesisHash,
 		ExpectedStateRoot: MainnetStateRoot,
 		ExpectedMerkleRoot: MainnetMerkleRoot,
