@@ -9,3 +9,4 @@ fix_backup_*/
 _backup_*/
 pre_restore_*/
 *.corrupted_*
+local-testnet/
