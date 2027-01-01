@@ -83,8 +83,10 @@ func TestThreeNodeTestnetLiveGossipAndLedgerAgreement(t *testing.T) {
 			}
 		}
 	}
-	waitFor("node B peer connection", func() bool { return len(nodeB.Host().Peers()) == 1 })
-	waitFor("node C peer connection", func() bool { return len(nodeC.Host().Peers()) == 1 })
+	// B is the relay and must retain both A and C connections; C connects only
+	// to B. Checking the exact topology prevents a false-positive mesh.
+	waitFor("node B connections to A and C", func() bool { return len(nodeB.Host().Peers()) == 2 })
+	waitFor("node C connection to B", func() bool { return len(nodeC.Host().Peers()) == 1 })
 
 	work := makeSyncTestTask(t, producerKey, 42)
 	m := &miner.Miner{
