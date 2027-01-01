@@ -120,7 +120,13 @@ func ValidateGenesis(net Network, b *consensus.Block) error {
 	if hex.EncodeToString(b.MerkleRoot[:]) != net.ExpectedMerkleRoot {
 		return fmt.Errorf("genesis merkle root mismatch")
 	}
-	if b.Height != 0 || b.Reward != 0 || len(b.Tasks) != 0 {
+	if b.Height != 0 || b.PrevHash != ([32]byte{}) ||
+		b.Timestamp != net.Timestamp || string(b.Producer) != "genesis" ||
+		len(b.Tasks) != 0 || b.Dim != net.Params.MatrixDimBase ||
+		b.Reward != 0 || len(b.Transactions) != 0 ||
+		b.TxRoot != ([32]byte{}) || b.Nonce != 0 ||
+		b.DifficultyBits != 0 || len(b.RewardAddress) != 0 ||
+		len(b.Signature) != 0 {
 		return fmt.Errorf("invalid pinned genesis contents")
 	}
 	return nil
