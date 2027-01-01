@@ -53,8 +53,18 @@ func TestValidateGenesisRejectsTampering(t *testing.T) {
 		{"state root", func(b *consensus.Block) { b.StateRoot[0] ^= 0xff }},
 		{"merkle root", func(b *consensus.Block) { b.MerkleRoot[0] ^= 0xff }},
 		{"height", func(b *consensus.Block) { b.Height = 1 }},
-		{"reward", func(b *consensus.Block) { b.Reward = 1 }},
+		{"previous hash", func(b *consensus.Block) { b.PrevHash[0] = 1 }},
+		{"timestamp", func(b *consensus.Block) { b.Timestamp++ }},
+		{"producer", func(b *consensus.Block) { b.Producer = []byte("other") }},
 		{"tasks", func(b *consensus.Block) { b.Tasks = append(b.Tasks, nil) }},
+		{"dimension", func(b *consensus.Block) { b.Dim++ }},
+		{"reward", func(b *consensus.Block) { b.Reward = 1 }},
+		{"transactions", func(b *consensus.Block) { b.Transactions = append(b.Transactions, nil) }},
+		{"transaction root", func(b *consensus.Block) { b.TxRoot[0] = 1 }},
+		{"nonce", func(b *consensus.Block) { b.Nonce++ }},
+		{"difficulty", func(b *consensus.Block) { b.DifficultyBits++ }},
+		{"reward address", func(b *consensus.Block) { b.RewardAddress = []byte{1} }},
+		{"signature", func(b *consensus.Block) { b.Signature = []byte{1} }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
