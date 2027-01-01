@@ -8,31 +8,22 @@ import (
 
 func TestTestnetCheckpoint(t *testing.T) {
 	b := BuildGenesis(Testnet)
-	if HashHex(b) != TestnetGenesisHash {
-		t.Fatalf("testnet hash mismatch: got %s, want %s", HashHex(b), TestnetGenesisHash)
-	}
-	if StateRootHex(b) != TestnetStateRoot {
-		t.Fatalf("testnet state root mismatch: got %s, want %s", StateRootHex(b), TestnetStateRoot)
+	if err := ValidateGenesis(Testnet, b); err != nil {
+		t.Fatal(err)
 	}
 }
 
 func TestStagingCheckpoint(t *testing.T) {
 	b := BuildGenesis(Staging)
-	if HashHex(b) != StagingGenesisHash {
-		t.Fatalf("staging hash mismatch: got %s, want %s", HashHex(b), StagingGenesisHash)
-	}
-	if StateRootHex(b) != StagingStateRoot {
-		t.Fatalf("staging state root mismatch: got %s, want %s", StateRootHex(b), StagingStateRoot)
+	if err := ValidateGenesis(Staging, b); err != nil {
+		t.Fatal(err)
 	}
 }
 
 func TestMainnetCheckpoint(t *testing.T) {
 	b := BuildGenesis(Mainnet)
-	if HashHex(b) != MainnetGenesisHash {
-		t.Fatalf("mainnet hash mismatch: got %s, want %s", HashHex(b), MainnetGenesisHash)
-	}
-	if StateRootHex(b) != MainnetStateRoot {
-		t.Fatalf("mainnet state root mismatch: got %s, want %s", StateRootHex(b), MainnetStateRoot)
+	if err := ValidateGenesis(Mainnet, b); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -40,7 +31,7 @@ func TestDeterministic(t *testing.T) {
 	a := BuildGenesis(Testnet)
 	b := BuildGenesis(Testnet)
 	if HashHex(a) != HashHex(b) {
-		t.Fatal("genesis not deterministic")
+		t.Fatal("pinned genesis changed between calls")
 	}
 }
 
@@ -53,23 +44,26 @@ func TestNetworksDifferent(t *testing.T) {
 	}
 }
 
-func TestValidateGenesis(t *testing.T) {
-	if err := ValidateGenesis(Testnet, BuildGenesis(Testnet)); err != nil {
-		t.Fatal(err)
+func TestValidateGenesisRejectsTampering(t *testing.T) {
+	tests := []struct {
+		name string
+		edit func(*consensus.Block)
+	}{
+		{"block hash", func(b *consensus.Block) { b.Hash[0] ^= 0xff }},
+		{"state root", func(b *consensus.Block) { b.StateRoot[0] ^= 0xff }},
+		{"merkle root", func(b *consensus.Block) { b.MerkleRoot[0] ^= 0xff }},
+		{"height", func(b *consensus.Block) { b.Height = 1 }},
+		{"reward", func(b *consensus.Block) { b.Reward = 1 }},
+		{"tasks", func(b *consensus.Block) { b.Tasks = append(b.Tasks, nil) }},
 	}
-	if err := ValidateGenesis(Staging, BuildGenesis(Staging)); err != nil {
-		t.Fatal(err)
-	}
-	if err := ValidateGenesis(Mainnet, BuildGenesis(Mainnet)); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestValidateGenesisRejectsTampered(t *testing.T) {
-	b := BuildGenesis(Testnet)
-	b.Hash[0] ^= 0xFF
-	if err := ValidateGenesis(Testnet, b); err == nil {
-		t.Fatal("tampered genesis accepted")
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			b := BuildGenesis(Testnet)
+			tc.edit(b)
+			if err := ValidateGenesis(Testnet, b); err == nil {
+				t.Fatal("tampered genesis accepted")
+			}
+		})
 	}
 }
 
@@ -84,26 +78,20 @@ func TestNoPremine(t *testing.T) {
 		}
 	}
 }
-func TestGenesisIdentityBindsConsensusParameters(t *testing.T) {
+
+// The genesis block is pinned independently of runtime configuration.
+// Node.New separately rejects consensus parameters that differ from the
+// registered network parameters, so changing parameters cannot silently
+// manufacture a different genesis identity.
+func TestGenesisIsPinned(t *testing.T) {
 	base := BuildGenesis(Testnet)
-	mutations := []struct {
-		name string
-		edit func(*Network)
-	}{
-		{name: "block reward", edit: func(n *Network) { n.Params.BlockReward++ }},
-		{name: "maximum dimension", edit: func(n *Network) { n.Params.MaxDim++ }},
-		{name: "difficulty bits", edit: func(n *Network) { n.Params.DifficultyBits++ }},
-		{name: "task capacity", edit: func(n *Network) { n.Params.MaxTasksPerBlk++ }},
-		{name: "difficulty interval", edit: func(n *Network) { n.Params.DifficultyInterval++ }},
-	}
-	for _, tc := range mutations {
-		t.Run(tc.name, func(t *testing.T) {
-			changed := Testnet
-			tc.edit(&changed)
-			if got := BuildGenesis(changed).Hash; got == base.Hash {
-				t.Fatal("genesis identity did not change with consensus parameters")
-			}
-		})
+	changed := Testnet
+	changed.Params.BlockReward++
+	changed.Params.MaxDim++
+	changed.Params.DifficultyBits++
+	pinned := BuildGenesis(changed)
+	if pinned.Hash != base.Hash || pinned.StateRoot != base.StateRoot || pinned.MerkleRoot != base.MerkleRoot {
+		t.Fatal("runtime parameter changes must not recalculate pinned genesis")
 	}
 }
 
