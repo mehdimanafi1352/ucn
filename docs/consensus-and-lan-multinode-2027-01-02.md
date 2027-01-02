@@ -4,23 +4,22 @@ Date: 2027-01-02
 Branch: `work/ucn-core-stabilization-20270102`
 Status: testnet decision and operational test profile; not a mainnet release declaration.
 
-## 1. Consensus selected for the first multi-node test
+## 1. Consensus decision for the first multi-node test
 
-UCN testnet will retain the current permissionless Useful-Work Proof-of-Work (U-WPoW) design:
+The first multi-node test will use the consensus mechanism that is actually implemented today: **permissionless SHA3 proof-of-work (PoW), with ML-DSA block-producer signatures**. Do not label the current implementation as a fully implemented AI/useful-computation consensus.
 
-1. A block producer performs the protocol's deterministic matrix-computation workload and constructs a candidate block.
-2. The candidate must satisfy the configured SHA3-based proof-of-work difficulty and carry a valid ML-DSA producer signature.
-3. Every receiving node independently validates the block, its proof, task results, transactions, reward, timestamp, and parent linkage before applying it.
-4. No privileged founder node, administrator mint key, whitelist, or validator committee is introduced.
-5. The testnet does not treat arbitrary AI model output as consensus evidence. Matrix multiplication is useful computation, but it is not by itself proof that a real customer requested or paid for a job.
+The useful-computation layer is currently an optional task path:
+- The supported and verified task type is matrix multiplication (MatMul).
+- A miner can include a completed MatMul task and validators recompute the full result.
+- Transaction-only blocks can also be mined; therefore useful computation is not currently mandatory for every block.
+- AI inference and fine-tuning task enum values exist, but the current task validator rejects task types other than MatMul. They are not active consensus work.
+- The configured spot-check count is not an active shortcut in block verification; full matrix recomputation is used.
 
-This is a hybrid useful-computation/PoW design, not a BFT finality protocol. Temporary competing tips remain possible in a distributed network. The current node code does not yet implement complete fork-choice, ledger undo/replay, or fork-aware synchronization. Therefore this decision does **not** claim that forks are impossible or that the chain has deterministic finality.
+**Decision:** keep PoW as the security/chain-production mechanism for the initial testnet and keep useful computation as a separately validated task/reward layer. Do not make unverified AI output a consensus condition. A future useful-computation consensus upgrade must define deterministic workloads, reproducible results, anti-cheating/challenge rules, verifier costs, hardware fairness, and an activation/versioning plan before it replaces PoW.
 
-### Verification rule
+No privileged founder node, administrator mint key, whitelist, or validator committee is introduced.
 
-For this testnet phase, validators continue to recompute the full submitted matrix result. The configured spot-check count is not treated as an active security shortcut. Do not switch to sampled verification until a sound challenge/commitment protocol and adversarial tests exist.
-
-Paid customer computation and consensus work remain separate accounting concepts. A random built-in mining workload is not represented as a paid customer task.
+This is not a BFT finality protocol. Temporary competing tips remain possible in a distributed network. The current node code does not yet implement complete fork-choice, ledger undo/replay, or fork-aware synchronization. Therefore this decision does **not** claim that forks are impossible or that the chain has deterministic finality.
 
 ## 2. Fixed network identity
 
