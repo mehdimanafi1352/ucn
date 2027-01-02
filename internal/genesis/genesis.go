@@ -8,10 +8,13 @@ import (
 	"github.com/ucn/ucn/internal/task"
 )
 
+// GenesisSeed is the declared 256-bit all-ones input. Network IDs, timestamps,
+// and consensus parameters domain-separate the three resulting genesis hashes.
 const (
-	TestnetGenesisSeed = "1111111111111111111111111111111111111111111111111111111111111111"
-	StagingGenesisSeed = "1111111111111111111111111111111111111111111111111111111111111111"
-	MainnetGenesisSeed = "1111111111111111111111111111111111111111111111111111111111111111"
+	GenesisSeed        = "1111111111111111111111111111111111111111111111111111111111111111"
+	TestnetGenesisSeed = GenesisSeed
+	StagingGenesisSeed = GenesisSeed
+	MainnetGenesisSeed = GenesisSeed
 	GenesisTimestamp   = int64(1762300000)
 )
 
