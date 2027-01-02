@@ -11,10 +11,12 @@ on:
       - work/ucn-ui-and-core-fixes
       - ui/redesign-reference-dashboard
       - protocol/third-gen-post-quantum-useful-consensus
+      - work/ucn-core-stabilization-20270102
   workflow_dispatch:
   pull_request:
     branches:
       - protocol/third-gen-post-quantum-useful-consensus
+      - work/ucn-core-stabilization-20270102
 
 jobs:
   ui-build:
