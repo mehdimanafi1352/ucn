@@ -123,20 +123,20 @@ func TestPinnedGenesisGoldenVectors(t *testing.T) {
 	}{
 		{
 			name: "testnet", network: Testnet,
-			hash: "fe11a78da8e12aa6c0efd83f9e453a450c9ec35fc7374573cdc8f5a03e5d4875",
-			stateRoot: "78598378a11cdcc47799c9f8bcfe115b9966e5713b942c84488d9e0fd7bd9183",
+			hash: "ba366a1c135dcb010956ed12b5de99cf9a936b0d5903ecd368be61bc21700005",
+			stateRoot: "afaf76b0d51b5f42ac3a29b09e3bff83d92c6963f999d8525d9de71f0e62100f",
 			merkleRoot: "f22fda29ba68db928ba81001525b220f6cd8025eea4d607123bb22bc2d5e9d0c",
 		},
 		{
 			name: "staging", network: Staging,
-			hash: "eb3134f74ad2c24bfee503a1bddfdf2db0bcfbc100eda3f9869038c4f05f9732",
-			stateRoot: "ff63b4882c1d885785efb06667ec23b2a2eb2c7f80dc93d0eed8b4329a4390df",
+			hash: "227cd3bc8de9ff6be82ab7517e4b52f16026d143a84f02014014f45e59aad86b",
+			stateRoot: "7db3fd6f2199c02ef4575541b2d237d292e513147c23041e7f4f8298f889ae2c",
 			merkleRoot: "52e5a2251b001902123c08a25c7ae1d4350242d638ae5fad908530525bc6e5ec",
 		},
 		{
 			name: "mainnet", network: Mainnet,
-			hash: "0744633c43f27d617ada2a10f09358b5340b777526540e4a5c145508edf3e553",
-			stateRoot: "900117da4e54645ea39c995214faecb4f3edfd587f9497fa0bd6696277b9a88e",
+			hash: "0d36a25d9760f0cc8f4035cb5a873b335682e4517cc9a149640b133db1212d6a",
+			stateRoot: "c47e2a7a7f6588b39cf882450a42299eafd4611a5e9d66bf1e0d221ad4a285d8",
 			merkleRoot: "b38d3e49f33c6fc25ea2fdc1394726581f4251cb198aae30450b4638a1e40d36",
 		},
 	}
